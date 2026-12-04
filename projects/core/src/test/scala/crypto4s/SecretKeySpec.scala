@@ -42,7 +42,7 @@ object SecretKeySpec extends ZIOSpecDefault {
         }
       }
 
-      test("tampered ciphertext returns Left") {
+      test("tampered ciphertext returns IntegrityCheckFailed") {
         val secretKey = SecretKey.AES()
 
         check(Gen.alphaNumericStringBounded(1, 256)) { data =>
@@ -52,18 +52,25 @@ object SecretKeySpec extends ZIOSpecDefault {
           val tampered = Encrypted[algorithm.AESGCM, String](Blob.wrap(bytes))
 
           val result = secretKey.decrypt(tampered)
-          assertTrue(result.isLeft)
+          assertTrue(result.is(_.left).isInstanceOf[DecryptionException.IntegrityCheckFailed])
         }
       }
 
-      test("ciphertext too short to hold an IV and a tag is reported as a decryption failure") {
+      test("ciphertext too short to hold an IV and a tag is reported as invalid ciphertext") {
         val secretKey = SecretKey.AES()
 
-        checkAll(Gen.fromIterable(Seq(0, 11, 27, 28))) { length =>
+        checkAll(Gen.fromIterable(Seq(0, 11, 27))) { length =>
           val short = Encrypted[algorithm.AESGCM, String](Blob.wrap(Array.fill[Byte](length)(0)))
 
-          assertTrue(secretKey.decrypt(short).is(_.left).getMessage == "Failed to decrypt")
+          assertTrue(secretKey.decrypt(short).is(_.left).isInstanceOf[DecryptionException.InvalidCiphertext])
         }
+      }
+
+      test("ciphertext just long enough to hold an IV and a tag is checked for integrity") {
+        val secretKey = SecretKey.AES()
+        val unsigned  = Encrypted[algorithm.AESGCM, String](Blob.wrap(Array.fill[Byte](28)(0)))
+
+        assertTrue(secretKey.decrypt(unsigned).is(_.left).isInstanceOf[DecryptionException.IntegrityCheckFailed])
       }
 
       test("produces AES-GCM ciphertext a standard decryptor can read") {
@@ -118,7 +125,7 @@ object SecretKeySpec extends ZIOSpecDefault {
         check(Gen.string, distinctContexts) { case (data, (bound, other)) =>
           val encrypted = secretKey.encrypt(data, context = bound)
 
-          assertTrue(secretKey.decrypt(encrypted, context = other).is(_.left).getMessage == "Failed to decrypt")
+          assertTrue(secretKey.decrypt(encrypted, context = other).is(_.left).isInstanceOf[DecryptionException.IntegrityCheckFailed])
         }
       }
 
@@ -128,7 +135,7 @@ object SecretKeySpec extends ZIOSpecDefault {
         check(Gen.string, Gen.string1(Gen.unicodeChar)) { (data, context) =>
           val encrypted = secretKey.encrypt(data, context = context)
 
-          assertTrue(secretKey.decrypt(encrypted).is(_.left).getMessage == "Failed to decrypt")
+          assertTrue(secretKey.decrypt(encrypted).is(_.left).isInstanceOf[DecryptionException.IntegrityCheckFailed])
         }
       }
 
@@ -138,7 +145,7 @@ object SecretKeySpec extends ZIOSpecDefault {
         check(Gen.string, Gen.string1(Gen.unicodeChar)) { (data, context) =>
           val encrypted = secretKey.encrypt(data)
 
-          assertTrue(secretKey.decrypt(encrypted, context = context).is(_.left).getMessage == "Failed to decrypt")
+          assertTrue(secretKey.decrypt(encrypted, context = context).is(_.left).isInstanceOf[DecryptionException.IntegrityCheckFailed])
         }
       }
 
