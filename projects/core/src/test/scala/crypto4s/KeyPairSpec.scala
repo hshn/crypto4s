@@ -16,14 +16,26 @@ object KeyPairSpec extends ZIOSpecDefault {
   private def oaepWithSha256(label: Array[Byte] = Array.emptyByteArray) =
     new OAEPEncoding(new RSAEngine(), new SHA256Digest(), new SHA256Digest(), label)
 
-  // RSA-2048 with OAEP SHA-256 fits 190 bytes; 63 chars stay within it even at 3 UTF-8 bytes each
-  private val rsaPlaintext = Gen.stringBounded(0, 63)(Gen.unicodeChar)
+  // RSA-3072 with OAEP SHA-256 fits 318 bytes; 106 chars stay within it even at 3 UTF-8 bytes each
+  private val rsaPlaintext = Gen.stringBounded(0, 106)(Gen.unicodeChar)
 
   private val distinctContexts = (Gen.string <*> Gen.string).filter((bound, other) => bound != other)
 
   private def rsaCiphertext(bytes: Array[Byte]) = Encrypted[algorithm.RSAOAEP256, Array[Byte]](Blob.wrap(bytes))
 
+  private def modulusBits(keyPair: KeyPair[algorithm.RSA]) =
+    keyPair.publicKey.asJava.asInstanceOf[RSAPublicKey].getModulus.bitLength
+
   override def spec: Spec[TestEnvironment & Scope, Any] = suiteAll("KeyPairSpec") {
+    suiteAll("RSA key generation") {
+      test("generates a 3072-bit key by default") {
+        assertTrue(modulusBits(KeyPair.RSA()) == 3072)
+      }
+      test("generates a 2048-bit key when asked for one") {
+        assertTrue(modulusBits(KeyPair.RSA(keySize = 2048)) == 2048)
+      }
+    }
+
     suiteAll("encrypt and decrypt") {
       test("string: algorithm=RSA") {
         val keyPair = KeyPair.RSA()

@@ -26,7 +26,7 @@ case class KeyPair[Alg](
 
 object KeyPair {
   def RSA(
-    keySize: Int = 2048
+    keySize: Int = 3072
   ): KeyPair[algorithm.RSA] = {
     val keyGen = KeyPairGenerator.getInstance("RSA")
     keyGen.initialize(keySize)
