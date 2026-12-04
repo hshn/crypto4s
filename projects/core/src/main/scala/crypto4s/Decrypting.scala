@@ -47,7 +47,7 @@ object Decrypting {
           cipher.updateAAD(context)
           Right(cipher.doFinal(ciphertext))
         } catch {
-          case e: BadPaddingException => Left(new DecryptionException.IntegrityCheckFailed(e))
+          case e: BadPaddingException => Left(new DecryptionException.AuthenticationFailed(e))
         }
     }
   }
@@ -64,7 +64,7 @@ object Decrypting {
             Right(cipher.doFinal(data))
           } catch {
             case e: IllegalBlockSizeException => Left(new DecryptionException.InvalidCiphertext("Ciphertext is longer than the key", e))
-            case e: BadPaddingException       => Left(new DecryptionException.IntegrityCheckFailed(e))
+            case e: BadPaddingException       => Left(new DecryptionException.AuthenticationFailed(e))
           }
       }
 

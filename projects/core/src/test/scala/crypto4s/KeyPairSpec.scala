@@ -71,10 +71,10 @@ object KeyPairSpec extends ZIOSpecDefault {
       }
     }
 
-    test("decrypting with another key fails the integrity check") {
+    test("decrypting with another key fails authentication") {
       val encrypted = KeyPair.RSA().encrypt("secret")
 
-      assertTrue(KeyPair.RSA().decrypt(encrypted).is(_.left).isInstanceOf[DecryptionException.IntegrityCheckFailed])
+      assertTrue(KeyPair.RSA().decrypt(encrypted).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
     }
 
     test("bytes that are not a PKCS#8 RSA private key are reported as invalid key bytes") {
@@ -103,7 +103,7 @@ object KeyPairSpec extends ZIOSpecDefault {
         check(rsaPlaintext, distinctContexts) { case (data, (bound, other)) =>
           val encrypted = keyPair.encrypt(data, context = bound)
 
-          assertTrue(keyPair.decrypt(encrypted, context = other).is(_.left).isInstanceOf[DecryptionException.IntegrityCheckFailed])
+          assertTrue(keyPair.decrypt(encrypted, context = other).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
         }
       }
       test("rejects a missing context") {
@@ -112,7 +112,7 @@ object KeyPairSpec extends ZIOSpecDefault {
         check(rsaPlaintext, Gen.string1(Gen.unicodeChar)) { (data, context) =>
           val encrypted = keyPair.encrypt(data, context = context)
 
-          assertTrue(keyPair.decrypt(encrypted).is(_.left).isInstanceOf[DecryptionException.IntegrityCheckFailed])
+          assertTrue(keyPair.decrypt(encrypted).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
         }
       }
       test("rejects a context the ciphertext was not bound to") {
@@ -121,7 +121,7 @@ object KeyPairSpec extends ZIOSpecDefault {
         check(rsaPlaintext, Gen.string1(Gen.unicodeChar)) { (data, context) =>
           val encrypted = keyPair.encrypt(data)
 
-          assertTrue(keyPair.decrypt(encrypted, context = context).is(_.left).isInstanceOf[DecryptionException.IntegrityCheckFailed])
+          assertTrue(keyPair.decrypt(encrypted, context = context).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
         }
       }
       test("treats an empty context as no context") {
@@ -153,7 +153,7 @@ object KeyPairSpec extends ZIOSpecDefault {
 
         val decrypted = keyPair.decrypt(rsaCiphertext(BigIntegers.asUnsignedByteArray(keyLength, forged)))
 
-        assertTrue(decrypted.is(_.left).isInstanceOf[DecryptionException.IntegrityCheckFailed])
+        assertTrue(decrypted.is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
       }
       test("decrypts OAEP SHA-256 ciphertext from another implementation") {
         val keyPair   = KeyPair.RSA()
@@ -215,13 +215,13 @@ object KeyPairSpec extends ZIOSpecDefault {
           assertTrue(keyPair.decrypt(rsaCiphertext(malformed)).is(_.left).isInstanceOf[DecryptionException.InvalidCiphertext])
         }
       }
-      test("tampered ciphertext of the modulus length fails the integrity check") {
+      test("tampered ciphertext of the modulus length fails authentication") {
         val keyPair    = KeyPair.RSA()
         val ciphertext = keyPair.encrypt("secret").blob.toByteArray
 
         val tampered = ciphertext.updated(ciphertext.length - 1, (ciphertext.last ^ 0x01).toByte)
 
-        assertTrue(keyPair.decrypt(rsaCiphertext(tampered)).is(_.left).isInstanceOf[DecryptionException.IntegrityCheckFailed])
+        assertTrue(keyPair.decrypt(rsaCiphertext(tampered)).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
       }
       test("a ciphertext that names only the key algorithm does not compile as decryptable") {
         for {
