@@ -8,11 +8,11 @@ import java.security.spec.PKCS8EncodedKeySpec
 trait PrivateKey[Alg] { self =>
   def decrypt[A: Deserializable, EncAlg](encrypted: Encrypted[EncAlg, A])(using
     decrypting: Decrypting[EncAlg, PrivateKey[Alg]]
-  ): Either[DecryptionException | DeserializationException, A] =
+  ): Either[Decrypting.Error, A] =
     decrypting.decrypt(self, encrypted)
   def decrypt[A: Deserializable, C: BlobEncoder, EncAlg](encrypted: Encrypted[EncAlg, A], context: C)(using
     decrypting: Decrypting[EncAlg, PrivateKey[Alg]]
-  ): Either[DecryptionException | DeserializationException, A] =
+  ): Either[Decrypting.Error, A] =
     decrypting.decrypt(self, encrypted, context)
   def sign[A: BlobEncoder, SignAlg](a: A)(using signing: Signing[SignAlg, Alg]): Signed[SignAlg, A] = signing.sign[A](key = self, a = a)
 
