@@ -31,6 +31,12 @@ case object SHA1
 type SHA256 = SHA256.type
 case object SHA256
 
+type SHA384 = SHA384.type
+case object SHA384
+
+type SHA512 = SHA512.type
+case object SHA512
+
 // signing algorithms
 type RS256 = RS256.type
 case object RS256 {

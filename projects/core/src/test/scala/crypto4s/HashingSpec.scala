@@ -2,6 +2,8 @@ package crypto4s
 
 import crypto4s.algorithm.SHA1
 import crypto4s.algorithm.SHA256
+import crypto4s.algorithm.SHA384
+import crypto4s.algorithm.SHA512
 import java.util.Base64
 import zio.Scope
 import zio.test.Gen
@@ -42,6 +44,18 @@ object HashingSpec extends ZIOSpecDefault {
           !hash1.verify(of = string + "a")
         )
       }
+    }
+    test("SHA384: FIPS 180-2 test vector") {
+      assertTrue(
+        "abc".hashed[SHA384].hash.toHexString ==
+          "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7"
+      )
+    }
+    test("SHA512: FIPS 180-2 test vector") {
+      assertTrue(
+        "abc".hashed[SHA512].hash.toHexString ==
+          "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+      )
     }
     test("equalities") {
       val strings = for {
