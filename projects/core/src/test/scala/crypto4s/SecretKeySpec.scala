@@ -2,6 +2,7 @@ package crypto4s
 
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
+import scala.compiletime.testing.typeChecks
 import zio.Scope
 import zio.ZIO
 import zio.test.*
@@ -111,10 +112,10 @@ object SecretKeySpec extends ZIOSpecDefault {
       }
 
       test("a ciphertext that names only the key algorithm does not compile as decryptable") {
-        for {
-          namingScheme  <- typeCheck("""SecretKey.AES().decrypt(Encrypted[algorithm.AESGCM, String](Blob.wrap(Array.emptyByteArray)))""")
-          namingKeyOnly <- typeCheck("""SecretKey.AES().decrypt(Encrypted[algorithm.AES, String](Blob.wrap(Array.emptyByteArray)))""")
-        } yield assertTrue(namingScheme.isRight, namingKeyOnly.isLeft)
+        val namingScheme  = typeChecks("""SecretKey.AES().decrypt(Encrypted[algorithm.AESGCM, String](Blob.wrap(Array.emptyByteArray)))""")
+        val namingKeyOnly = typeChecks("""SecretKey.AES().decrypt(Encrypted[algorithm.AES, String](Blob.wrap(Array.emptyByteArray)))""")
+
+        assertTrue(namingScheme, !namingKeyOnly)
       }
     }
 

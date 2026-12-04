@@ -8,6 +8,7 @@ import org.bouncycastle.crypto.engines.RSAEngine
 import org.bouncycastle.crypto.util.PrivateKeyFactory
 import org.bouncycastle.crypto.util.PublicKeyFactory
 import org.bouncycastle.util.BigIntegers
+import scala.compiletime.testing.typeChecks
 import zio.Scope
 import zio.ZIO
 import zio.test.*
@@ -224,10 +225,10 @@ object KeyPairSpec extends ZIOSpecDefault {
         assertTrue(keyPair.decrypt(rsaCiphertext(tampered)).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
       }
       test("a ciphertext that names only the key algorithm does not compile as decryptable") {
-        for {
-          namingScheme  <- typeCheck("""KeyPair.RSA().decrypt(Encrypted[algorithm.RSAOAEP256, String](Blob.wrap(Array.emptyByteArray)))""")
-          namingKeyOnly <- typeCheck("""KeyPair.RSA().decrypt(Encrypted[algorithm.RSA, String](Blob.wrap(Array.emptyByteArray)))""")
-        } yield assertTrue(namingScheme.isRight, namingKeyOnly.isLeft)
+        val namingScheme = typeChecks("""KeyPair.RSA().decrypt(Encrypted[algorithm.RSAOAEP256, String](Blob.wrap(Array.emptyByteArray)))""")
+        val namingKeyOnly = typeChecks("""KeyPair.RSA().decrypt(Encrypted[algorithm.RSA, String](Blob.wrap(Array.emptyByteArray)))""")
+
+        assertTrue(namingScheme, !namingKeyOnly)
       }
     }
 
