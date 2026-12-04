@@ -2,6 +2,9 @@ package crypto4s
 
 import crypto4s.algorithm.HmacSHA1
 import crypto4s.algorithm.HmacSHA256
+import crypto4s.algorithm.HmacSHA384
+import crypto4s.algorithm.HmacSHA512
+import java.nio.charset.StandardCharsets.UTF_8
 import zio.Scope
 import zio.ZIO
 import zio.test.Gen
@@ -130,6 +133,34 @@ object MacingSpec extends ZIOSpecDefault {
     }
     test("MacKey.hmacSHA1(key) returns Left for empty key") {
       assertTrue(MacKey.hmacSHA1(Array.empty[Byte]).isLeft)
+    }
+    test("HmacSHA384: RFC 4231 test vector") {
+      for {
+        key <- ZIO.fromEither(MacKey.hmacSHA384("Jefe".getBytes(UTF_8)))
+      } yield assertTrue(
+        "what do ya want for nothing?".maced[HmacSHA384](key).mac.toHexString ==
+          "af45d2e376484031617f78d2b58a6b1b9c7ef464f5a01b47e42ec3736322445e8e2240ca5e69e2c78b3239ecfab21649"
+      )
+    }
+    test("HmacSHA512: RFC 4231 test vector") {
+      for {
+        key <- ZIO.fromEither(MacKey.hmacSHA512("Jefe".getBytes(UTF_8)))
+      } yield assertTrue(
+        "what do ya want for nothing?".maced[HmacSHA512](key).mac.toHexString ==
+          "164b7a7bfcf819e2e395fbe73b56e0a387bd64222e831fd610270cd7ea2505549758bf75c05a994a6d034f65f8f0e6fdcaeab1a34d4a6b4b636e070a38bce737"
+      )
+    }
+    test("MacKey.hmacSHA384() generates a 384-bit key") {
+      assertTrue(MacKey.hmacSHA384().asJava.getEncoded.length == 48)
+    }
+    test("MacKey.hmacSHA512() generates a 512-bit key") {
+      assertTrue(MacKey.hmacSHA512().asJava.getEncoded.length == 64)
+    }
+    test("MacKey.hmacSHA384(key) returns Left for empty key") {
+      assertTrue(MacKey.hmacSHA384(Array.empty[Byte]).isLeft)
+    }
+    test("MacKey.hmacSHA512(key) returns Left for empty key") {
+      assertTrue(MacKey.hmacSHA512(Array.empty[Byte]).isLeft)
     }
     test("equalities") {
       val strings = for {

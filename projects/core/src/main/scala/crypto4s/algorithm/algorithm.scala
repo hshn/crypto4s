@@ -49,3 +49,9 @@ case object HmacSHA1
 
 type HmacSHA256 = HmacSHA256.type
 case object HmacSHA256
+
+type HmacSHA384 = HmacSHA384.type
+case object HmacSHA384
+
+type HmacSHA512 = HmacSHA512.type
+case object HmacSHA512
