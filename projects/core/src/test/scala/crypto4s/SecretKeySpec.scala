@@ -73,6 +73,16 @@ object SecretKeySpec extends ZIOSpecDefault {
         assertTrue(secretKey.decrypt(unsigned).is(_.left).isInstanceOf[DecryptionException.IntegrityCheckFailed])
       }
 
+      test("decrypted bytes that are not an AES key are reported as invalid key bytes") {
+        val secretKey = SecretKey.AES()
+
+        check(Gen.int(0, 64).filterNot(Set(16, 24, 32)).flatMap(Gen.listOfN(_)(Gen.byte))) { bytes =>
+          val encrypted = Encrypted[algorithm.AESGCM, SecretKey[algorithm.AES]](secretKey.encrypt(bytes.toArray).blob)
+
+          assertTrue(secretKey.decrypt(encrypted).is(_.left).isInstanceOf[DeserializationException.InvalidKeyBytes])
+        }
+      }
+
       test("produces AES-GCM ciphertext a standard decryptor can read") {
         val secretKey = SecretKey.AES()
         val plaintext = "interoperable"

@@ -91,7 +91,21 @@ object CertificateSpec extends ZIOSpecDefault {
       }
       test("keeps the reason a certificate could not be deserialized") {
         assertTrue(
-          ecCertificate.deserialize[Certificate[RSA]].is(_.left).getCause.is(_.subtype[UnexpectedCertificateKey]).actual == "EC"
+          ecCertificate
+            .deserialize[Certificate[RSA]]
+            .is(_.left.subtype[DeserializationException.InvalidCertificateBytes])
+            .getCause
+            .is(_.subtype[UnexpectedCertificateKey])
+            .actual == "EC"
+        )
+      }
+      test("bytes that are not DER are reported as invalid certificate bytes") {
+        assertTrue(
+          "not a certificate"
+            .getBytes(UTF_8)
+            .deserialize[Certificate[RSA]]
+            .is(_.left)
+            .isInstanceOf[DeserializationException.InvalidCertificateBytes]
         )
       }
     }
