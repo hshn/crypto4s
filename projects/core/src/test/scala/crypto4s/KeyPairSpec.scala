@@ -71,6 +71,22 @@ object KeyPairSpec extends ZIOSpecDefault {
       }
     }
 
+    test("decrypting with another key fails authentication") {
+      val encrypted = KeyPair.RSA().encrypt("secret")
+
+      assertTrue(KeyPair.RSA().decrypt(encrypted).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
+    }
+
+    test("bytes that are not a PKCS#8 RSA private key are reported as invalid key bytes") {
+      assertTrue(
+        "not a key"
+          .getBytes("UTF-8")
+          .deserialize[PrivateKey[algorithm.RSA]]
+          .is(_.left)
+          .isInstanceOf[DeserializationException.InvalidKeyBytes]
+      )
+    }
+
     suiteAll("context") {
       test("decrypts with the same context") {
         val keyPair = KeyPair.RSA()
@@ -87,7 +103,7 @@ object KeyPairSpec extends ZIOSpecDefault {
         check(rsaPlaintext, distinctContexts) { case (data, (bound, other)) =>
           val encrypted = keyPair.encrypt(data, context = bound)
 
-          assertTrue(keyPair.decrypt(encrypted, context = other).is(_.left).getMessage == "Failed to decrypt")
+          assertTrue(keyPair.decrypt(encrypted, context = other).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
         }
       }
       test("rejects a missing context") {
@@ -96,7 +112,7 @@ object KeyPairSpec extends ZIOSpecDefault {
         check(rsaPlaintext, Gen.string1(Gen.unicodeChar)) { (data, context) =>
           val encrypted = keyPair.encrypt(data, context = context)
 
-          assertTrue(keyPair.decrypt(encrypted).is(_.left).getMessage == "Failed to decrypt")
+          assertTrue(keyPair.decrypt(encrypted).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
         }
       }
       test("rejects a context the ciphertext was not bound to") {
@@ -105,7 +121,7 @@ object KeyPairSpec extends ZIOSpecDefault {
         check(rsaPlaintext, Gen.string1(Gen.unicodeChar)) { (data, context) =>
           val encrypted = keyPair.encrypt(data)
 
-          assertTrue(keyPair.decrypt(encrypted, context = context).is(_.left).getMessage == "Failed to decrypt")
+          assertTrue(keyPair.decrypt(encrypted, context = context).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
         }
       }
       test("treats an empty context as no context") {
@@ -137,7 +153,7 @@ object KeyPairSpec extends ZIOSpecDefault {
 
         val decrypted = keyPair.decrypt(rsaCiphertext(BigIntegers.asUnsignedByteArray(keyLength, forged)))
 
-        assertTrue(decrypted.is(_.left).getMessage == "Failed to decrypt")
+        assertTrue(decrypted.is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
       }
       test("decrypts OAEP SHA-256 ciphertext from another implementation") {
         val keyPair   = KeyPair.RSA()
@@ -188,17 +204,24 @@ object KeyPairSpec extends ZIOSpecDefault {
 
         assertTrue(decrypted.map(_.toSeq) == Right(plaintext.toSeq))
       }
-      test("malformed ciphertext is reported as a decryption failure") {
+      test("ciphertext not exactly the modulus length is reported as invalid ciphertext") {
         val keyPair    = KeyPair.RSA()
         val ciphertext = keyPair.encrypt("secret").blob.toByteArray
 
-        val tampered  = ciphertext.updated(ciphertext.length - 1, (ciphertext.last ^ 0x01).toByte)
         val truncated = ciphertext.dropRight(1)
         val extended  = ciphertext :+ 0x00.toByte
 
-        checkAll(Gen.fromIterable(Seq(tampered, truncated, extended, Array.emptyByteArray))) { malformed =>
-          assertTrue(keyPair.decrypt(rsaCiphertext(malformed)).is(_.left).getMessage == "Failed to decrypt")
+        checkAll(Gen.fromIterable(Seq(truncated, extended, Array.emptyByteArray))) { malformed =>
+          assertTrue(keyPair.decrypt(rsaCiphertext(malformed)).is(_.left).isInstanceOf[DecryptionException.InvalidCiphertext])
         }
+      }
+      test("tampered ciphertext of the modulus length fails authentication") {
+        val keyPair    = KeyPair.RSA()
+        val ciphertext = keyPair.encrypt("secret").blob.toByteArray
+
+        val tampered = ciphertext.updated(ciphertext.length - 1, (ciphertext.last ^ 0x01).toByte)
+
+        assertTrue(keyPair.decrypt(rsaCiphertext(tampered)).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
       }
       test("a ciphertext that names only the key algorithm does not compile as decryptable") {
         for {
