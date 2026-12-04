@@ -4,6 +4,7 @@ import crypto4s.algorithm.AES
 import crypto4s.algorithm.AESGCM
 import crypto4s.algorithm.RSA
 import crypto4s.algorithm.RSAOAEP256
+import java.security.interfaces.RSAKey
 import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
 import javax.crypto.IllegalBlockSizeException
@@ -19,15 +20,19 @@ trait Decrypting[Alg, Key] {
   def decrypt[A, C](key: Key, encrypted: Encrypted[Alg, A], context: C)(using
     deserializable: Deserializable[A],
     contextEncoder: BlobEncoder[C]
-  ): Either[DecryptionException | DeserializationException, A] =
+  ): Either[Decrypting.Error, A] =
     decrypt(key, encrypted.blob.toByteArray, contextEncoder.encode(context).toByteArray).flatMap(deserializable.deserialize)
   def decrypt[A](key: Key, encrypted: Encrypted[Alg, A])(using
     deserializable: Deserializable[A]
-  ): Either[DecryptionException | DeserializationException, A] =
+  ): Either[Decrypting.Error, A] =
     decrypt(key, encrypted.blob.toByteArray).flatMap(deserializable.deserialize)
 }
 
 object Decrypting {
+
+  /** Why an [[Encrypted]] value could not be turned back into its plaintext type. */
+  type Error = DecryptionException | DeserializationException
+
   given Decrypting[AESGCM, SecretKey[AES]] with {
     override def decrypt(key: SecretKey[AES], data: Array[Byte], context: Array[Byte]): Either[DecryptionException, Array[Byte]] = {
       val minLength = AESGCM.ivLength + AESGCM.tagLength / 8
@@ -42,20 +47,32 @@ object Decrypting {
           cipher.updateAAD(context)
           Right(cipher.doFinal(ciphertext))
         } catch {
-          case e: BadPaddingException       => Left(new DecryptionException.IntegrityCheckFailed(e))
-          case e: IllegalBlockSizeException => Left(new DecryptionException.InvalidCiphertext("Invalid ciphertext block size", e))
+          case e: BadPaddingException => Left(new DecryptionException.IntegrityCheckFailed(e))
         }
     }
   }
 
   given Decrypting[RSAOAEP256, PrivateKey[RSA]] with {
-    override def decrypt(key: PrivateKey[RSA], data: Array[Byte], context: Array[Byte]): Either[DecryptionException, Array[Byte]] = try {
-      val cipher = Cipher.getInstance(RSAOAEP256.transformation)
-      cipher.init(Cipher.DECRYPT_MODE, key.asJava, RSAOAEP256.oaepParameters(label = context))
-      Right(cipher.doFinal(data))
-    } catch {
-      case e: IllegalBlockSizeException => Left(new DecryptionException.InvalidCiphertext("Invalid ciphertext block size", e))
-      case e: BadPaddingException       => Left(new DecryptionException.IntegrityCheckFailed(e))
+    override def decrypt(key: PrivateKey[RSA], data: Array[Byte], context: Array[Byte]): Either[DecryptionException, Array[Byte]] =
+      modulusLength(key) match {
+        case Some(length) if data.length != length =>
+          Left(new DecryptionException.InvalidCiphertext(s"Ciphertext must be $length bytes, got ${data.length}"))
+        case _ =>
+          try {
+            val cipher = Cipher.getInstance(RSAOAEP256.transformation)
+            cipher.init(Cipher.DECRYPT_MODE, key.asJava, RSAOAEP256.oaepParameters(label = context))
+            Right(cipher.doFinal(data))
+          } catch {
+            case e: IllegalBlockSizeException => Left(new DecryptionException.InvalidCiphertext("Ciphertext is longer than the key", e))
+            case e: BadPaddingException       => Left(new DecryptionException.IntegrityCheckFailed(e))
+          }
+      }
+
+    // RFC 8017 7.1.2 requires an OAEP ciphertext to be exactly as long as the modulus. A key that hides its modulus (e.g. one held in an HSM)
+    // leaves the check to the provider.
+    private def modulusLength(key: PrivateKey[RSA]): Option[Int] = key.asJava match {
+      case rsa: RSAKey => Some((rsa.getModulus.bitLength + 7) / 8)
+      case _           => None
     }
   }
 }

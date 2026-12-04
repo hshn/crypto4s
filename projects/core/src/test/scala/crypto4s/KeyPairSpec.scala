@@ -77,6 +77,16 @@ object KeyPairSpec extends ZIOSpecDefault {
       assertTrue(KeyPair.RSA().decrypt(encrypted).is(_.left).isInstanceOf[DecryptionException.IntegrityCheckFailed])
     }
 
+    test("bytes that are not a PKCS#8 RSA private key are reported as invalid key bytes") {
+      assertTrue(
+        "not a key"
+          .getBytes("UTF-8")
+          .deserialize[PrivateKey[algorithm.RSA]]
+          .is(_.left)
+          .isInstanceOf[DeserializationException.InvalidKeyBytes]
+      )
+    }
+
     suiteAll("context") {
       test("decrypts with the same context") {
         val keyPair = KeyPair.RSA()
@@ -194,17 +204,24 @@ object KeyPairSpec extends ZIOSpecDefault {
 
         assertTrue(decrypted.map(_.toSeq) == Right(plaintext.toSeq))
       }
-      test("malformed ciphertext is reported as a decryption failure") {
+      test("ciphertext not exactly the modulus length is reported as invalid ciphertext") {
         val keyPair    = KeyPair.RSA()
         val ciphertext = keyPair.encrypt("secret").blob.toByteArray
 
-        val tampered  = ciphertext.updated(ciphertext.length - 1, (ciphertext.last ^ 0x01).toByte)
         val truncated = ciphertext.dropRight(1)
         val extended  = ciphertext :+ 0x00.toByte
 
-        checkAll(Gen.fromIterable(Seq(tampered, truncated, extended, Array.emptyByteArray))) { malformed =>
-          assertTrue(keyPair.decrypt(rsaCiphertext(malformed)).is(_.left).isInstanceOf[DecryptionException])
+        checkAll(Gen.fromIterable(Seq(truncated, extended, Array.emptyByteArray))) { malformed =>
+          assertTrue(keyPair.decrypt(rsaCiphertext(malformed)).is(_.left).isInstanceOf[DecryptionException.InvalidCiphertext])
         }
+      }
+      test("tampered ciphertext of the modulus length fails the integrity check") {
+        val keyPair    = KeyPair.RSA()
+        val ciphertext = keyPair.encrypt("secret").blob.toByteArray
+
+        val tampered = ciphertext.updated(ciphertext.length - 1, (ciphertext.last ^ 0x01).toByte)
+
+        assertTrue(keyPair.decrypt(rsaCiphertext(tampered)).is(_.left).isInstanceOf[DecryptionException.IntegrityCheckFailed])
       }
       test("a ciphertext that names only the key algorithm does not compile as decryptable") {
         for {
