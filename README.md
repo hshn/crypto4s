@@ -3,6 +3,6 @@
 `crypto4s` is a Scala library for cryptographic operations. It provides a set of utilities and abstractions to work with various cryptographic algorithms and data types.
 
 ## Features
-- Support for multiple cryptographic algorithms (RSA, AES, SHA1, SHA256, Argon2)
+- Support for multiple cryptographic algorithms (RSA, AES, SHA-1, SHA-256, SHA-384, SHA-512, HMAC, Argon2)
 - Type-safe abstractions for cryptographic operations
 - X.509 certificates: read DER-encoded RSA certificates, and create self-signed ones with `crypto4s-bouncycastle`

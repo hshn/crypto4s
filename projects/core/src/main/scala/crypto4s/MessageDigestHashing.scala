@@ -18,3 +18,5 @@ abstract class MessageDigestHashing[Alg](algorithmName: String) extends Hashing[
 
 private[crypto4s] object SHA1MessageDigestHashing   extends MessageDigestHashing[SHA1]("SHA-1")
 private[crypto4s] object SHA256MessageDigestHashing extends MessageDigestHashing[SHA256]("SHA-256")
+private[crypto4s] object SHA384MessageDigestHashing extends MessageDigestHashing[SHA384]("SHA-384")
+private[crypto4s] object SHA512MessageDigestHashing extends MessageDigestHashing[SHA512]("SHA-512")

@@ -2,6 +2,8 @@ package crypto4s
 
 import crypto4s.algorithm.HmacSHA1
 import crypto4s.algorithm.HmacSHA256
+import crypto4s.algorithm.HmacSHA384
+import crypto4s.algorithm.HmacSHA512
 
 trait Macing[Alg] { self =>
   type Result[A] <: Maced[Alg, A]
@@ -14,6 +16,8 @@ object Macing {
 
   given Macing[HmacSHA1]   = HmacSHA1JavaMacing
   given Macing[HmacSHA256] = HmacSHA256JavaMacing
+  given Macing[HmacSHA384] = HmacSHA384JavaMacing
+  given Macing[HmacSHA512] = HmacSHA512JavaMacing
 }
 
 object MacingExtension extends MacingExtension
