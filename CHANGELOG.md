@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.8.0](https://github.com/hshn/crypto4s/compare/v0.7.0...v0.8.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* replace RuntimeException with specific error types ([#116](https://github.com/hshn/crypto4s/issues/116))
+* stop encoding a hash as a blob that drops its parameters and salt ([#166](https://github.com/hshn/crypto4s/issues/166))
+* KeyPair.RSA() now generates 3072-bit keys instead of 2048-bit, so RSA ciphertext and signatures from keys made with the default grow from 256 to 384 bytes. Existing 2048-bit keys keep working; to keep generating 2048-bit keys, call KeyPair.RSA(keySize = 2048).
+* bind ciphertext to a caller-supplied context ([#164](https://github.com/hshn/crypto4s/issues/164))
+
+### Features
+
+* bind ciphertext to a caller-supplied context ([#164](https://github.com/hshn/crypto4s/issues/164)) ([7426923](https://github.com/hshn/crypto4s/commit/742692394586a62993a6c68a5436c9c5107ca072))
+* generate 3072-bit RSA keys by default ([f20eb29](https://github.com/hshn/crypto4s/commit/f20eb29c93a420aac16e6be867709108736572b7))
+* support SHA-384, SHA-512, HMAC-SHA384 and HMAC-SHA512 ([#178](https://github.com/hshn/crypto4s/issues/178)) ([acddc9a](https://github.com/hshn/crypto4s/commit/acddc9acc9020c86f7a9fbe6976d87aa8a767b4c))
+
+
+### Bug Fixes
+
+* stop encoding a hash as a blob that drops its parameters and salt ([#166](https://github.com/hshn/crypto4s/issues/166)) ([385df83](https://github.com/hshn/crypto4s/commit/385df8354f879b3c600a88f5dc3004dff2154a87))
+
+
+### Code Refactoring
+
+* replace RuntimeException with specific error types ([#116](https://github.com/hshn/crypto4s/issues/116)) ([6553f90](https://github.com/hshn/crypto4s/commit/6553f90a70411d928575a251928f84fdb662b34a))
+
 ## [0.7.0](https://github.com/hshn/crypto4s/compare/v0.6.0...v0.7.0) (2026-11-08)
 
 
