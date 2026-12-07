@@ -110,41 +110,41 @@
         }
       }
     },
-    "sbt@2.1.0": {
-      "last_modified": "2026-11-29T13:33:18Z",
-      "resolved": "github:NixOS/nixpkgs/d9479961b0aad699cf4ab2f6b5b4d8751dabeaea#sbt",
+    "sbt@2.1.2": {
+      "last_modified": "2026-12-03T14:10:04Z",
+      "resolved": "github:NixOS/nixpkgs/9166c1c574e359658c018c4a8a852ded7e553a18#sbt",
       "source": "devbox-search",
-      "version": "2.1.0",
+      "version": "2.1.2",
       "systems": {
         "aarch64-darwin": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/kc5ag20hqlr19mwaawpqsx54008hkpwj-sbt-2.1.0",
+              "path": "/nix/store/s6px2gzp90nckj5yh00n6kb4aihigdjq-sbt-2.1.2",
               "default": true
             }
           ],
-          "store_path": "/nix/store/kc5ag20hqlr19mwaawpqsx54008hkpwj-sbt-2.1.0"
+          "store_path": "/nix/store/s6px2gzp90nckj5yh00n6kb4aihigdjq-sbt-2.1.2"
         },
         "aarch64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/swmzfxncknciklmmvxqampaaf4wizmql-sbt-2.1.0",
+              "path": "/nix/store/wp1vw9ixln9z8y9ixv2qxjgcdq8vpfqq-sbt-2.1.2",
               "default": true
             }
           ],
-          "store_path": "/nix/store/swmzfxncknciklmmvxqampaaf4wizmql-sbt-2.1.0"
+          "store_path": "/nix/store/wp1vw9ixln9z8y9ixv2qxjgcdq8vpfqq-sbt-2.1.2"
         },
         "x86_64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/7cb5a2mag99czlzrz42syq3b9j1gbar1-sbt-2.1.0",
+              "path": "/nix/store/7as23dihw3ha2a1sjdcc54kp7jfliidj-sbt-2.1.2",
               "default": true
             }
           ],
-          "store_path": "/nix/store/7cb5a2mag99czlzrz42syq3b9j1gbar1-sbt-2.1.0"
+          "store_path": "/nix/store/7as23dihw3ha2a1sjdcc54kp7jfliidj-sbt-2.1.2"
         }
       }
     },
