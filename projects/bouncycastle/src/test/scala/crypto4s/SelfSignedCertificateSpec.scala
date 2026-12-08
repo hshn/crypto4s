@@ -1,6 +1,8 @@
 package crypto4s
 
 import crypto4s.algorithm.AES
+import crypto4s.algorithm.ES384
+import crypto4s.algorithm.P384
 import crypto4s.algorithm.RS256
 import crypto4s.algorithm.RSA
 import java.security.Security
@@ -16,6 +18,16 @@ object SelfSignedCertificateSpec extends ZIOSpecDefault {
   private val notBefore = Instant.parse("2026-01-01T00:00:00Z")
 
   private def aesKeyPair: KeyPair[AES] = ???
+
+  private val p384KeyPair = KeyPair.P384()
+
+  private def p384SelfSigned: Certificate[P384] = Certificate.selfSigned(
+    keyPair = p384KeyPair,
+    algorithm = ES384,
+    subject = subject,
+    notBefore = notBefore,
+    ttl = 3650.days
+  )
 
   private def selfSigned: Certificate[RSA] = Certificate.selfSigned(
     keyPair = keyPair,
@@ -81,10 +93,27 @@ object SelfSignedCertificateSpec extends ZIOSpecDefault {
       assertTrue(Option(Security.getProvider("BC")).isEmpty)
     }
     test("accepts only a signature algorithm that fits the key") {
-      val fitting  = typeChecks("Certificate.selfSigned(keyPair, RS256, subject, notBefore, 1.day)")
-      val mismatch = typeChecks("Certificate.selfSigned(aesKeyPair, RS256, subject, notBefore, 1.day)")
+      val fitting     = typeChecks("Certificate.selfSigned(keyPair, RS256, subject, notBefore, 1.day)")
+      val fittingP384 = typeChecks("Certificate.selfSigned(p384KeyPair, ES384, subject, notBefore, 1.day)")
+      val mismatch    = typeChecks("Certificate.selfSigned(aesKeyPair, RS256, subject, notBefore, 1.day)")
+      val rsaES384    = typeChecks("Certificate.selfSigned(keyPair, ES384, subject, notBefore, 1.day)")
 
-      assertTrue(fitting, !mismatch)
+      assertTrue(fitting, fittingP384, !mismatch, !rsaES384)
+    }
+
+    suiteAll("P-384") {
+      test("is signed by the certified P-384 key with SHA384withECDSA") {
+        val certificate = p384SelfSigned
+
+        certificate.asJava.verify(p384KeyPair.publicKey.asJava)
+
+        assertTrue(certificate.publicKey == p384KeyPair.publicKey, certificate.asJava.getSigAlgName == "SHA384withECDSA")
+      }
+      test("survives a DER round trip as a P-384 certificate") {
+        val certificate = p384SelfSigned
+
+        assertTrue(Certificate.P384(certificate.blob.toByteArray) == Right(certificate))
+      }
     }
   }
 }
