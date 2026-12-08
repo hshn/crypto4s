@@ -23,11 +23,12 @@ object Verification {
   }
 
   given es384: Verification[ES384, P384] with {
-    override def verify(key: PublicKey[P384], data: Array[Byte], signature: Array[Byte]): Boolean = {
-      val verifier = Signature.getInstance(ES384.signatureAlgorithm)
-      verifier.initVerify(key.asJava)
-      verifier.update(data)
-      verifier.verify(signature)
-    }
+    override def verify(key: PublicKey[P384], data: Array[Byte], signature: Array[Byte]): Boolean =
+      signature.length == ES384.signatureLength && {
+        val verifier = Signature.getInstance(ES384.signatureAlgorithm)
+        verifier.initVerify(key.asJava)
+        verifier.update(data)
+        verifier.verify(signature)
+      }
   }
 }

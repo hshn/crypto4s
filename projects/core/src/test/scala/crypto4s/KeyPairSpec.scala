@@ -10,6 +10,7 @@ import java.security.Signature as JSignature
 import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.ECGenParameterSpec
+import java.util.Base64
 import org.bouncycastle.crypto.digests.SHA256Digest
 import org.bouncycastle.crypto.encodings.OAEPEncoding
 import org.bouncycastle.crypto.engines.RSAEngine
@@ -35,6 +36,14 @@ object KeyPairSpec extends ZIOSpecDefault {
 
   private def modulusBits(keyPair: KeyPair[algorithm.RSA]) =
     keyPair.publicKey.asJava.asInstanceOf[RSAPublicKey].getModulus.bitLength
+
+  // ES384 signature of "padded" whose R and S both begin with 0x00, found by signing until it occurred (~1 in 65,536)
+  private val zeroLedPublicKey = Base64.getDecoder.decode(
+    "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEv5r1JEkwCmJipf0BgLjhGiVNnJNTmYxAhcQCatyrh3IZ+a8cxydBV1/uM6Ru7eRjtmlIJUeMUkiBdiqXDM5SQajO85eWdpcjtlt8O3MfpDFierGEm5j8UMZsU6dhYBUE"
+  )
+  private val zeroLedSignature = Base64.getDecoder.decode(
+    "AJHVRlgmxXTMAlmPAreeicu9Htbu2rnhbWbnA+qBsMU6XLN+2jTqNC2zM9yPhDO2APsY9bCyYwmerL/JbCQGklLfzAkpCIZbXJ1noIxlrEvzio9ZyoSDInW0B8Ae4cLX"
+  )
 
   private def es384Signature(bytes: Array[Byte]) = Signed[ES384, String](Blob.wrap(bytes))
 
@@ -391,6 +400,19 @@ object KeyPairSpec extends ZIOSpecDefault {
 
             assertTrue(verifier.verifySignature(sha384(data), new BigInteger(1, r), new BigInteger(1, s)))
           }
+        }
+        test("verifies a signature whose R and S both begin with a zero byte") {
+          for {
+            publicKey <- ZIO.fromEither(PublicKey.P384(zeroLedPublicKey))
+          } yield assertTrue(publicKey.verify("padded", es384Signature(zeroLedSignature)))
+        }
+        test("rejects a signature shortened by stripping the leading zeros of R and S") {
+          val (r, s)    = zeroLedSignature.splitAt(48)
+          val shortened = r.drop(1) ++ s.drop(1)
+
+          for {
+            publicKey <- ZIO.fromEither(PublicKey.P384(zeroLedPublicKey))
+          } yield assertTrue(!publicKey.verify("padded", es384Signature(shortened)))
         }
         test("signs only with a P-384 key") {
           val fitting  = typeChecks("""KeyPair.P384().sign[String, algorithm.ES384]("data")""")

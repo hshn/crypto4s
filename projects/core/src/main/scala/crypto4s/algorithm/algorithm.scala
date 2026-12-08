@@ -77,6 +77,9 @@ case object RS256 {
 type ES384 = ES384.type
 case object ES384 {
   val signatureAlgorithm: String = "SHA384withECDSAinP1363Format"
+
+  // R and S are each 48 octets; the JDK left-pads a shorter even-length signature, which RFC 7518 does not allow
+  private[crypto4s] val signatureLength: Int = 96
 }
 
 // mac algorithms
