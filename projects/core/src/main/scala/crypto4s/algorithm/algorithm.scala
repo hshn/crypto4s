@@ -1,11 +1,41 @@
 package crypto4s.algorithm
 
+import java.security.AlgorithmParameters
+import java.security.Key
+import java.security.interfaces.ECKey
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.ECParameterSpec
+import java.security.spec.InvalidKeySpecException
 import java.security.spec.MGF1ParameterSpec
 import javax.crypto.spec.OAEPParameterSpec
 import javax.crypto.spec.PSource
 
 type RSA = RSA.type
 case object RSA
+
+type P384 = P384.type
+case object P384 {
+  private[crypto4s] val curveName: String = "secp384r1"
+
+  private lazy val domain: ECParameterSpec = {
+    val parameters = AlgorithmParameters.getInstance("EC")
+    parameters.init(new ECGenParameterSpec(curveName))
+    parameters.getParameterSpec(classOf[ECParameterSpec])
+  }
+
+  private[crypto4s] def isCurveOf(key: Key): Boolean = key match {
+    case key: ECKey =>
+      val params = key.getParams
+      params.getCurve == domain.getCurve &&
+      params.getGenerator == domain.getGenerator &&
+      params.getOrder == domain.getOrder &&
+      params.getCofactor == domain.getCofactor
+    case _ => false
+  }
+
+  private[crypto4s] def requireCurveOf(key: Key): Either[InvalidKeySpecException, Unit] =
+    Either.cond(isCurveOf(key), (), new InvalidKeySpecException(s"Expected a key on P-384 ($curveName)"))
+}
 
 // encryption algorithms
 type RSAOAEP256 = RSAOAEP256.type

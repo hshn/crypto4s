@@ -29,6 +29,16 @@ object PublicKey {
     case e: InvalidKeySpecException => Left(e)
   }
 
+  def P384(key: Array[Byte]): Either[InvalidKeySpecException, PublicKey[algorithm.P384]] = try {
+    val publicKey = KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(key))
+
+    for {
+      _ <- algorithm.P384.requireCurveOf(publicKey)
+    } yield fromJava(publicKey)
+  } catch {
+    case e: InvalidKeySpecException => Left(e)
+  }
+
   def fromJava[Alg](key: JPublicKey): PublicKey[Alg] = JavaPublicKey(
     delegate = key
   )

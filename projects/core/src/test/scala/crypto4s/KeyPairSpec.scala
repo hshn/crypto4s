@@ -1,7 +1,11 @@
 package crypto4s
 
+import crypto4s.algorithm.P384
 import java.math.BigInteger
+import java.security.KeyPairGenerator
+import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPublicKey
+import java.security.spec.ECGenParameterSpec
 import org.bouncycastle.crypto.digests.SHA256Digest
 import org.bouncycastle.crypto.encodings.OAEPEncoding
 import org.bouncycastle.crypto.engines.RSAEngine
@@ -27,6 +31,12 @@ object KeyPairSpec extends ZIOSpecDefault {
   private def modulusBits(keyPair: KeyPair[algorithm.RSA]) =
     keyPair.publicKey.asJava.asInstanceOf[RSAPublicKey].getModulus.bitLength
 
+  private def p256KeyPair() = {
+    val generator = KeyPairGenerator.getInstance("EC")
+    generator.initialize(new ECGenParameterSpec("secp256r1"))
+    generator.generateKeyPair()
+  }
+
   override def spec: Spec[TestEnvironment & Scope, Any] = suiteAll("KeyPairSpec") {
     suiteAll("RSA key generation") {
       test("generates a 3072-bit key by default") {
@@ -34,6 +44,49 @@ object KeyPairSpec extends ZIOSpecDefault {
       }
       test("generates a 2048-bit key when asked for one") {
         assertTrue(modulusBits(KeyPair.RSA(keySize = 2048)) == 2048)
+      }
+    }
+
+    suiteAll("P-384 keys") {
+      test("generates a key on P-384") {
+        val publicKey = KeyPair.P384().publicKey.asJava.asInstanceOf[ECPublicKey]
+
+        assertTrue(publicKey.getParams.getOrder.bitLength == 384)
+      }
+      test("reads back a generated public key") {
+        val keyPair = KeyPair.P384()
+
+        assertTrue(PublicKey.P384(keyPair.publicKey.asJava.getEncoded) == Right(keyPair.publicKey))
+      }
+      test("reads back a generated private key") {
+        val keyPair = KeyPair.P384()
+
+        assertTrue(PrivateKey.P384(keyPair.privateKey.asJava.getEncoded) == Right(keyPair.privateKey))
+      }
+      test("rejects a public key on another curve") {
+        assertTrue(PublicKey.P384(p256KeyPair().getPublic.getEncoded).isLeft)
+      }
+      test("rejects a private key on another curve") {
+        assertTrue(PrivateKey.P384(p256KeyPair().getPrivate.getEncoded).isLeft)
+      }
+      test("rejects an RSA public key") {
+        assertTrue(PublicKey.P384(KeyPair.RSA(keySize = 2048).publicKey.asJava.getEncoded).isLeft)
+      }
+      test("rejects an RSA private key") {
+        assertTrue(PrivateKey.P384(KeyPair.RSA(keySize = 2048).privateKey.asJava.getEncoded).isLeft)
+      }
+      test("deserializes a P-384 private key") {
+        val keyPair = KeyPair.P384()
+
+        assertTrue(keyPair.privateKey.blob.toByteArray.deserialize[PrivateKey[P384]] == Right(keyPair.privateKey))
+      }
+      test("a P-256 private key is reported as invalid key bytes") {
+        assertTrue(
+          p256KeyPair().getPrivate.getEncoded
+            .deserialize[PrivateKey[P384]]
+            .is(_.left)
+            .isInstanceOf[DeserializationException.InvalidKeyBytes]
+        )
       }
     }
 

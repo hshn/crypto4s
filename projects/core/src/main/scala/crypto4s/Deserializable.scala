@@ -1,6 +1,7 @@
 package crypto4s
 
 import crypto4s.algorithm.AES
+import crypto4s.algorithm.P384
 import crypto4s.algorithm.RSA
 
 trait Deserializable[A] {
@@ -17,6 +18,10 @@ object Deserializable {
   given Deserializable[PrivateKey[RSA]] with {
     override def deserialize(a: Array[Byte]): Either[DeserializationException, PrivateKey[RSA]] =
       PrivateKey.RSA(a).left.map(e => new DeserializationException.InvalidKeyBytes("RSA private key", e))
+  }
+  given p384PrivateKey: Deserializable[PrivateKey[P384]] with {
+    override def deserialize(a: Array[Byte]): Either[DeserializationException, PrivateKey[P384]] =
+      PrivateKey.P384(a).left.map(e => new DeserializationException.InvalidKeyBytes("P-384 private key", e))
   }
   given Deserializable[SecretKey[AES]] with {
     override def deserialize(a: Array[Byte]): Either[DeserializationException, SecretKey[AES]] =

@@ -2,6 +2,7 @@ package crypto4s
 
 import java.security.KeyPair as JKeyPair
 import java.security.KeyPairGenerator
+import java.security.spec.ECGenParameterSpec
 
 case class KeyPair[Alg](
   privateKey: PrivateKey[Alg],
@@ -34,6 +35,13 @@ object KeyPair {
     val keyPair = keyGen.generateKeyPair()
 
     fromJava(keyPair)
+  }
+
+  def P384(): KeyPair[algorithm.P384] = {
+    val keyGen = KeyPairGenerator.getInstance("EC")
+    keyGen.initialize(new ECGenParameterSpec(algorithm.P384.curveName))
+
+    fromJava(keyGen.generateKeyPair())
   }
 
   def fromJava[Alg](
