@@ -73,6 +73,12 @@ case object RS256 {
   val signatureAlgorithm: String = "SHA256withRSA"
 }
 
+// RFC 7518 section 3.4: ECDSA on P-384 with SHA-384, the signature being R || S rather than DER
+type ES384 = ES384.type
+case object ES384 {
+  val signatureAlgorithm: String = "SHA384withECDSAinP1363Format"
+}
+
 // mac algorithms
 type HmacSHA1 = HmacSHA1.type
 case object HmacSHA1

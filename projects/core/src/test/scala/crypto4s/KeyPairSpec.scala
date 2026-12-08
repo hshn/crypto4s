@@ -1,14 +1,19 @@
 package crypto4s
 
+import crypto4s.algorithm.ES384
 import crypto4s.algorithm.P384
 import java.math.BigInteger
+import java.nio.charset.StandardCharsets.UTF_8
 import java.security.KeyPairGenerator
+import java.security.MessageDigest
+import java.security.Signature as JSignature
 import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.ECGenParameterSpec
 import org.bouncycastle.crypto.digests.SHA256Digest
 import org.bouncycastle.crypto.encodings.OAEPEncoding
 import org.bouncycastle.crypto.engines.RSAEngine
+import org.bouncycastle.crypto.signers.ECDSASigner
 import org.bouncycastle.crypto.util.PrivateKeyFactory
 import org.bouncycastle.crypto.util.PublicKeyFactory
 import org.bouncycastle.util.BigIntegers
@@ -30,6 +35,10 @@ object KeyPairSpec extends ZIOSpecDefault {
 
   private def modulusBits(keyPair: KeyPair[algorithm.RSA]) =
     keyPair.publicKey.asJava.asInstanceOf[RSAPublicKey].getModulus.bitLength
+
+  private def es384Signature(bytes: Array[Byte]) = Signed[ES384, String](Blob.wrap(bytes))
+
+  private def sha384(data: String) = MessageDigest.getInstance("SHA-384").digest(data.getBytes(UTF_8))
 
   private def p256KeyPair() = {
     val generator = KeyPairGenerator.getInstance("EC")
@@ -311,6 +320,82 @@ object KeyPairSpec extends ZIOSpecDefault {
           } yield {
             assertTrue(keyPair.verify(decryptedData, signature))
           }
+        }
+      }
+
+      suiteAll("ES384") {
+        test("verifies what it signed") {
+          val keyPair = KeyPair.P384()
+
+          check(Gen.string) { data =>
+            assertTrue(keyPair.verify(data, keyPair.sign[String, ES384](data)))
+          }
+        }
+        test("signs in the 96-byte JOSE R||S form") {
+          val signature = KeyPair.P384().sign[String, ES384]("data")
+
+          assertTrue(signature.underlying.toByteArray.length == 96)
+        }
+        test("rejects a modified value") {
+          val keyPair = KeyPair.P384()
+
+          assertTrue(!keyPair.verify("modified", es384Signature(keyPair.sign[String, ES384]("data").underlying.toByteArray)))
+        }
+        test("rejects a signature made by another key") {
+          val signature = KeyPair.P384().sign[String, ES384]("data")
+
+          assertTrue(!KeyPair.P384().verify("data", signature))
+        }
+        test("rejects a DER-encoded signature") {
+          val keyPair = KeyPair.P384()
+
+          val signer = JSignature.getInstance("SHA384withECDSA")
+          signer.initSign(keyPair.privateKey.asJava)
+          signer.update("data".getBytes(UTF_8))
+
+          assertTrue(!keyPair.verify("data", es384Signature(signer.sign())))
+        }
+        test("rejects a signature of the wrong length or with zero components") {
+          val keyPair   = KeyPair.P384()
+          val signature = keyPair.sign[String, ES384]("data").underlying.toByteArray
+
+          val malformed: Seq[Array[Byte]] = Seq(signature.dropRight(1), signature :+ 0x00.toByte, Array.emptyByteArray, Array.fill[Byte](96)(0))
+
+          checkAll(Gen.fromIterable(malformed)) { malformed =>
+            assertTrue(!keyPair.verify("data", es384Signature(malformed)))
+          }
+        }
+        test("verifies an R||S signature from another implementation") {
+          val keyPair = KeyPair.P384()
+
+          check(Gen.string) { data =>
+            val signer = new ECDSASigner()
+            signer.init(true, PrivateKeyFactory.createKey(keyPair.privateKey.asJava.getEncoded))
+            val Array(r, s) = signer.generateSignature(sha384(data)): @unchecked
+
+            val joseSignature = BigIntegers.asUnsignedByteArray(48, r) ++ BigIntegers.asUnsignedByteArray(48, s)
+
+            assertTrue(keyPair.verify(data, es384Signature(joseSignature)))
+          }
+        }
+        test("produces a signature another implementation verifies as R||S") {
+          val keyPair = KeyPair.P384()
+
+          check(Gen.string) { data =>
+            val signature = keyPair.sign[String, ES384](data).underlying.toByteArray
+            val (r, s)    = signature.splitAt(48)
+
+            val verifier = new ECDSASigner()
+            verifier.init(false, PublicKeyFactory.createKey(keyPair.publicKey.asJava.getEncoded))
+
+            assertTrue(verifier.verifySignature(sha384(data), new BigInteger(1, r), new BigInteger(1, s)))
+          }
+        }
+        test("signs only with a P-384 key") {
+          val fitting  = typeChecks("""KeyPair.P384().sign[String, algorithm.ES384]("data")""")
+          val mismatch = typeChecks("""KeyPair.RSA().sign[String, algorithm.ES384]("data")""")
+
+          assertTrue(fitting, !mismatch)
         }
       }
     }
