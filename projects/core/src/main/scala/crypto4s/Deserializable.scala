@@ -31,6 +31,10 @@ object Deserializable {
     override def deserialize(a: Array[Byte]): Either[DeserializationException, Certificate[RSA]] =
       Certificate.RSA(a).left.map(e => new DeserializationException.InvalidCertificateBytes("RSA certificate", e))
   }
+  given p384Certificate: Deserializable[Certificate[P384]] with {
+    override def deserialize(a: Array[Byte]): Either[DeserializationException, Certificate[P384]] =
+      Certificate.P384(a).left.map(e => new DeserializationException.InvalidCertificateBytes("P-384 certificate", e))
+  }
 }
 
 object DeserializableExtension extends DeserializableExtension

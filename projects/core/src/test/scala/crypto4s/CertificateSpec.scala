@@ -1,5 +1,6 @@
 package crypto4s
 
+import crypto4s.algorithm.P384
 import crypto4s.algorithm.RSA
 import crypto4s.algorithm.SHA256
 import java.nio.charset.StandardCharsets.UTF_8
@@ -31,7 +32,49 @@ object CertificateSpec extends ZIOSpecDefault {
     "MIIBijCCAS+gAwIBAgIUP63OL1X5gEueDd0yXO1uwl25hZcwCgYIKoZIzj0EAwIwGTEXMBUGA1UEAwwOZWMuZXhhbXBsZS5jb20wIBcNMjYxMTA3MTUyODI2WhgPMjEyNjEwMTQxNTI4MjZaMBkxFzAVBgNVBAMMDmVjLmV4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEK+AzG/otFPiPaEBX5tpGprZJYwwGPCWzKMYgVx4krRDEm8UsDhBFfJeG/v5MLagm5RGGSFnba9O38riFjk1PaKNTMFEwHQYDVR0OBBYEFOTPAsbAmYWEzQWfiJQW0n9mcTNKMB8GA1UdIwQYMBaAFOTPAsbAmYWEzQWfiJQW0n9mcTNKMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSQAwRgIhAIn9AB6cdPPKl6Tq5Wj0EpeffPirt7UldJQQVRIOIKfJAiEAkUDrkuzGDKALemSswEFKCSjh1VXJGKTIt/YkzMPoB2w="
   )
 
+  // openssl req -x509 -sha384 -newkey ec -pkeyopt ec_paramgen_curve:P-384: self-signed CN=p384.example.com
+  private val p384Certificate = base64(
+    "MIIByzCCAVCgAwIBAgIUL/PZnEYnHJbGf1G5ciTFIhzRjVEwCgYIKoZIzj0EAwMwGzEZMBcGA1UEAwwQcDM4NC5leGFtcGxlLmNvbTAgFw0yNjEyMDgxMDM1NTRaGA8yMTI2MTExNDEwMzU1NFowGzEZMBcGA1UEAwwQcDM4NC5leGFtcGxlLmNvbTB2MBAGByqGSM49AgEGBSuBBAAiA2IABI4VbIsR5AhTavTSpysrmsUbySodSvyANtfMOtnoftQEgsmx/J7XMu86EXeC+yg6ssUkb/E76mURvvPJPjRBdI1dpYisxGBkXVOFBoxNySXzCISWFi+JuP5LB8lnRmGYBqNTMFEwHQYDVR0OBBYEFHMaId3y0j+zge7JPYQUtnPzWMTYMB8GA1UdIwQYMBaAFHMaId3y0j+zge7JPYQUtnPzWMTYMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwMDaQAwZgIxAI9R+R16BGT4vYizNdImp9nPONjGFteX+7XWXPbaIKOWXUXLVkifUBypY4QiS+6TRQIxAKVHZfLJJBV8trvRpT6r7BLE92XWQsRhDdN1IZN2Bx0OMD56ygkMWlAh/QM7P90zRg=="
+  )
+  private val p384PublicKey = base64(
+    "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEjhVsixHkCFNq9NKnKyuaxRvJKh1K/IA218w62eh+1ASCybH8ntcy7zoRd4L7KDqyxSRv8TvqZRG+88k+NEF0jV2liKzEYGRdU4UGjE3JJfMIhJYWL4m4/ksHyWdGYZgG"
+  )
+
   override def spec: Spec[TestEnvironment & Scope, Any] = suiteAll("Certificate") {
+    suiteAll("P-384") {
+      test("reads the fields of a P-384 certificate") {
+        for {
+          certificate <- ZIO.fromEither(Certificate.P384(p384Certificate))
+          publicKey   <- ZIO.fromEither(PublicKey.P384(p384PublicKey))
+        } yield assertTrue(
+          certificate.publicKey == publicKey,
+          certificate.subject == DistinguishedName.commonName("p384.example.com"),
+          certificate.notBefore == Instant.parse("2026-12-08T10:35:54Z"),
+          certificate.notAfter == Instant.parse("2126-11-14T10:35:54Z")
+        )
+      }
+      test("rejects a certificate for a P-256 key") {
+        assertTrue(Certificate.P384(ecCertificate).is(_.left.subtype[UnexpectedCertificateKey]).expected == "P-384")
+      }
+      test("rejects a certificate for an RSA key") {
+        assertTrue(Certificate.P384(storedCertificate).is(_.left.subtype[UnexpectedCertificateKey]).actual == "RSA")
+      }
+      test("rejects bytes trailing a P-384 certificate") {
+        assertTrue(Certificate.P384(p384Certificate :+ 0.toByte).is(_.left).isInstanceOf[CertificateParsingException])
+      }
+      test("deserializes a P-384 certificate from DER") {
+        assertTrue(p384Certificate.deserialize[Certificate[P384]] == Certificate.P384(p384Certificate))
+      }
+      test("a P-256 certificate is reported as invalid certificate bytes") {
+        assertTrue(
+          ecCertificate
+            .deserialize[Certificate[P384]]
+            .is(_.left.subtype[DeserializationException.InvalidCertificateBytes])
+            .getCause
+            .isInstanceOf[UnexpectedCertificateKey]
+        )
+      }
+    }
     suiteAll("RSA") {
       test("reads the fields of a stored certificate") {
         for {
