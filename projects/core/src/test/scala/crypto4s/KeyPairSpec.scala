@@ -359,7 +359,8 @@ object KeyPairSpec extends ZIOSpecDefault {
           val keyPair   = KeyPair.P384()
           val signature = keyPair.sign[String, ES384]("data").underlying.toByteArray
 
-          val malformed: Seq[Array[Byte]] = Seq(signature.dropRight(1), signature :+ 0x00.toByte, Array.emptyByteArray, Array.fill[Byte](96)(0))
+          val malformed: Seq[Array[Byte]] =
+            Seq(signature.dropRight(1), signature :+ 0x00.toByte, Array.emptyByteArray, Array.fill[Byte](96)(0))
 
           checkAll(Gen.fromIterable(malformed)) { malformed =>
             assertTrue(!keyPair.verify("data", es384Signature(malformed)))
