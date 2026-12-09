@@ -15,6 +15,9 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: sbt
+          # This job never resolves the project's dependencies, and a cache key
+          # cannot be overwritten once saved, so leave saving to the test jobs.
+          cache-read-only: true
       - uses: sbt/setup-sbt@v1
       - run: sbt scalafmtCheckAll
 
