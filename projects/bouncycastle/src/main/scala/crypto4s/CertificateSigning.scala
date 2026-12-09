@@ -14,6 +14,6 @@ trait CertificateSigning[SignAlg, KeyAlg] {
 object CertificateSigning {
   given CertificateSigning[RS256, RSA] = key => new JcaContentSignerBuilder(RS256.signatureAlgorithm).build(key.asJava)
 
-  // X.509 carries ECDSA signatures DER-encoded (RFC 5758 section 3.2), not in the R || S form ES384 uses for JOSE
-  given es384: CertificateSigning[ES384, P384] = key => new JcaContentSignerBuilder("SHA384withECDSA").build(key.asJava)
+  given es384: CertificateSigning[ES384, P384] =
+    key => new JcaContentSignerBuilder(ES384.certificateSignatureAlgorithm).build(key.asJava)
 }

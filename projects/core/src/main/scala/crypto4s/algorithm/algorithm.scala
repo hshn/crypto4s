@@ -80,6 +80,9 @@ case object ES384 {
 
   // R and S are each 48 octets; the JDK left-pads a shorter even-length signature, which RFC 7518 does not allow
   private[crypto4s] val signatureLength: Int = 96
+
+  // X.509 carries ECDSA signatures DER-encoded (RFC 5758 section 3.2), not in the R || S form JOSE uses
+  private[crypto4s] val certificateSignatureAlgorithm: String = "SHA384withECDSA"
 }
 
 // mac algorithms
