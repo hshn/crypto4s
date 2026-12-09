@@ -1,11 +1,41 @@
 package crypto4s.algorithm
 
+import java.security.AlgorithmParameters
+import java.security.Key
+import java.security.interfaces.ECKey
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.ECParameterSpec
+import java.security.spec.InvalidKeySpecException
 import java.security.spec.MGF1ParameterSpec
 import javax.crypto.spec.OAEPParameterSpec
 import javax.crypto.spec.PSource
 
 type RSA = RSA.type
 case object RSA
+
+type P384 = P384.type
+case object P384 {
+  private[crypto4s] val curveName: String = "secp384r1"
+
+  private lazy val domain: ECParameterSpec = {
+    val parameters = AlgorithmParameters.getInstance("EC")
+    parameters.init(new ECGenParameterSpec(curveName))
+    parameters.getParameterSpec(classOf[ECParameterSpec])
+  }
+
+  private[crypto4s] def isCurveOf(key: Key): Boolean = key match {
+    case key: ECKey =>
+      val params = key.getParams
+      params.getCurve == domain.getCurve &&
+      params.getGenerator == domain.getGenerator &&
+      params.getOrder == domain.getOrder &&
+      params.getCofactor == domain.getCofactor
+    case _ => false
+  }
+
+  private[crypto4s] def requireCurveOf(key: Key): Either[InvalidKeySpecException, Unit] =
+    Either.cond(isCurveOf(key), (), new InvalidKeySpecException(s"Expected a key on P-384 ($curveName)"))
+}
 
 // encryption algorithms
 type RSAOAEP256 = RSAOAEP256.type
@@ -41,6 +71,18 @@ case object SHA512
 type RS256 = RS256.type
 case object RS256 {
   val signatureAlgorithm: String = "SHA256withRSA"
+}
+
+// RFC 7518 section 3.4: ECDSA on P-384 with SHA-384, the signature being R || S rather than DER
+type ES384 = ES384.type
+case object ES384 {
+  val signatureAlgorithm: String = "SHA384withECDSAinP1363Format"
+
+  // R and S are each 48 octets; the JDK left-pads a shorter even-length signature, which RFC 7518 does not allow
+  private[crypto4s] val signatureLength: Int = 96
+
+  // X.509 carries ECDSA signatures DER-encoded (RFC 5758 section 3.2), not in the R || S form JOSE uses
+  private[crypto4s] val certificateSignatureAlgorithm: String = "SHA384withECDSA"
 }
 
 // mac algorithms

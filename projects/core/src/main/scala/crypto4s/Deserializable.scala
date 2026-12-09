@@ -1,6 +1,7 @@
 package crypto4s
 
 import crypto4s.algorithm.AES
+import crypto4s.algorithm.P384
 import crypto4s.algorithm.RSA
 
 trait Deserializable[A] {
@@ -18,6 +19,10 @@ object Deserializable {
     override def deserialize(a: Array[Byte]): Either[DeserializationException, PrivateKey[RSA]] =
       PrivateKey.RSA(a).left.map(e => new DeserializationException.InvalidKeyBytes("RSA private key", e))
   }
+  given p384PrivateKey: Deserializable[PrivateKey[P384]] with {
+    override def deserialize(a: Array[Byte]): Either[DeserializationException, PrivateKey[P384]] =
+      PrivateKey.P384(a).left.map(e => new DeserializationException.InvalidKeyBytes("P-384 private key", e))
+  }
   given Deserializable[SecretKey[AES]] with {
     override def deserialize(a: Array[Byte]): Either[DeserializationException, SecretKey[AES]] =
       SecretKey.AES(a).left.map(e => new DeserializationException.InvalidKeyBytes("AES secret key", e))
@@ -25,6 +30,10 @@ object Deserializable {
   given Deserializable[Certificate[RSA]] with {
     override def deserialize(a: Array[Byte]): Either[DeserializationException, Certificate[RSA]] =
       Certificate.RSA(a).left.map(e => new DeserializationException.InvalidCertificateBytes("RSA certificate", e))
+  }
+  given p384Certificate: Deserializable[Certificate[P384]] with {
+    override def deserialize(a: Array[Byte]): Either[DeserializationException, Certificate[P384]] =
+      Certificate.P384(a).left.map(e => new DeserializationException.InvalidCertificateBytes("P-384 certificate", e))
   }
 }
 

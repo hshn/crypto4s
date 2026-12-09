@@ -30,6 +30,16 @@ object PrivateKey {
     case e: InvalidKeySpecException => Left(e)
   }
 
+  def P384(key: Array[Byte]): Either[InvalidKeySpecException, PrivateKey[algorithm.P384]] = try {
+    val privateKey = KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(key))
+
+    for {
+      _ <- algorithm.P384.requireCurveOf(privateKey)
+    } yield fromJava(privateKey)
+  } catch {
+    case e: InvalidKeySpecException => Left(e)
+  }
+
   def fromJava[Alg](key: JPrivateKey): PrivateKey[Alg] = JavaPrivateKey(
     delegate = key
   )

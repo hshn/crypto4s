@@ -1,10 +1,20 @@
 package crypto4s
 
+import crypto4s.algorithm.ES384
+import crypto4s.algorithm.P384
 import java.math.BigInteger
+import java.nio.charset.StandardCharsets.UTF_8
+import java.security.KeyPairGenerator
+import java.security.MessageDigest
+import java.security.Signature as JSignature
+import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPublicKey
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
 import org.bouncycastle.crypto.digests.SHA256Digest
 import org.bouncycastle.crypto.encodings.OAEPEncoding
 import org.bouncycastle.crypto.engines.RSAEngine
+import org.bouncycastle.crypto.signers.ECDSASigner
 import org.bouncycastle.crypto.util.PrivateKeyFactory
 import org.bouncycastle.crypto.util.PublicKeyFactory
 import org.bouncycastle.util.BigIntegers
@@ -27,6 +37,24 @@ object KeyPairSpec extends ZIOSpecDefault {
   private def modulusBits(keyPair: KeyPair[algorithm.RSA]) =
     keyPair.publicKey.asJava.asInstanceOf[RSAPublicKey].getModulus.bitLength
 
+  // ES384 signature of "padded" whose R and S both begin with 0x00, found by signing until it occurred (~1 in 65,536)
+  private val zeroLedPublicKey = Base64.getDecoder.decode(
+    "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEv5r1JEkwCmJipf0BgLjhGiVNnJNTmYxAhcQCatyrh3IZ+a8cxydBV1/uM6Ru7eRjtmlIJUeMUkiBdiqXDM5SQajO85eWdpcjtlt8O3MfpDFierGEm5j8UMZsU6dhYBUE"
+  )
+  private val zeroLedSignature = Base64.getDecoder.decode(
+    "AJHVRlgmxXTMAlmPAreeicu9Htbu2rnhbWbnA+qBsMU6XLN+2jTqNC2zM9yPhDO2APsY9bCyYwmerL/JbCQGklLfzAkpCIZbXJ1noIxlrEvzio9ZyoSDInW0B8Ae4cLX"
+  )
+
+  private def es384Signature(bytes: Array[Byte]) = Signed[ES384, String](Blob.wrap(bytes))
+
+  private def sha384(data: String) = MessageDigest.getInstance("SHA-384").digest(data.getBytes(UTF_8))
+
+  private def p256KeyPair() = {
+    val generator = KeyPairGenerator.getInstance("EC")
+    generator.initialize(new ECGenParameterSpec("secp256r1"))
+    generator.generateKeyPair()
+  }
+
   override def spec: Spec[TestEnvironment & Scope, Any] = suiteAll("KeyPairSpec") {
     suiteAll("RSA key generation") {
       test("generates a 3072-bit key by default") {
@@ -34,6 +62,59 @@ object KeyPairSpec extends ZIOSpecDefault {
       }
       test("generates a 2048-bit key when asked for one") {
         assertTrue(modulusBits(KeyPair.RSA(keySize = 2048)) == 2048)
+      }
+    }
+
+    suiteAll("P-384 keys") {
+      test("generates a key on P-384") {
+        val publicKey = KeyPair.P384().publicKey.asJava.asInstanceOf[ECPublicKey]
+
+        assertTrue(publicKey.getParams.getOrder.bitLength == 384)
+      }
+      test("reads back a generated public key") {
+        val keyPair = KeyPair.P384()
+
+        assertTrue(PublicKey.P384(keyPair.publicKey.asJava.getEncoded) == Right(keyPair.publicKey))
+      }
+      test("reads back a generated private key") {
+        val keyPair = KeyPair.P384()
+
+        assertTrue(PrivateKey.P384(keyPair.privateKey.asJava.getEncoded) == Right(keyPair.privateKey))
+      }
+      test("rejects a public key on another curve") {
+        assertTrue(PublicKey.P384(p256KeyPair().getPublic.getEncoded).isLeft)
+      }
+      test("rejects a private key on another curve") {
+        assertTrue(PrivateKey.P384(p256KeyPair().getPrivate.getEncoded).isLeft)
+      }
+      test("rejects an RSA public key") {
+        assertTrue(PublicKey.P384(KeyPair.RSA(keySize = 2048).publicKey.asJava.getEncoded).isLeft)
+      }
+      test("rejects an RSA private key") {
+        assertTrue(PrivateKey.P384(KeyPair.RSA(keySize = 2048).privateKey.asJava.getEncoded).isLeft)
+      }
+      test("rejects bytes that are not a public key") {
+        check(Gen.listOf(Gen.byte)) { bytes =>
+          assertTrue(PublicKey.P384(bytes.toArray).isLeft)
+        }
+      }
+      test("rejects bytes that are not a private key") {
+        check(Gen.listOf(Gen.byte)) { bytes =>
+          assertTrue(PrivateKey.P384(bytes.toArray).isLeft)
+        }
+      }
+      test("deserializes a P-384 private key") {
+        val keyPair = KeyPair.P384()
+
+        assertTrue(keyPair.privateKey.blob.toByteArray.deserialize[PrivateKey[P384]] == Right(keyPair.privateKey))
+      }
+      test("a P-256 private key is reported as invalid key bytes") {
+        assertTrue(
+          p256KeyPair().getPrivate.getEncoded
+            .deserialize[PrivateKey[P384]]
+            .is(_.left)
+            .isInstanceOf[DeserializationException.InvalidKeyBytes]
+        )
       }
     }
 
@@ -258,6 +339,101 @@ object KeyPairSpec extends ZIOSpecDefault {
           } yield {
             assertTrue(keyPair.verify(decryptedData, signature))
           }
+        }
+      }
+
+      suiteAll("ES384") {
+        test("verifies what it signed") {
+          val keyPair = KeyPair.P384()
+
+          check(Gen.string) { data =>
+            assertTrue(keyPair.verify(data, keyPair.sign[String, ES384](data)))
+          }
+        }
+        test("signs in the 96-byte JOSE R||S form") {
+          val signature = KeyPair.P384().sign[String, ES384]("data")
+
+          assertTrue(signature.underlying.toByteArray.length == 96)
+        }
+        test("rejects a modified value") {
+          val keyPair = KeyPair.P384()
+
+          assertTrue(!keyPair.verify("modified", es384Signature(keyPair.sign[String, ES384]("data").underlying.toByteArray)))
+        }
+        test("rejects a signature made by another key") {
+          val signature = KeyPair.P384().sign[String, ES384]("data")
+
+          assertTrue(!KeyPair.P384().verify("data", signature))
+        }
+        test("rejects a DER-encoded signature") {
+          val keyPair = KeyPair.P384()
+
+          val signer = JSignature.getInstance("SHA384withECDSA")
+          signer.initSign(keyPair.privateKey.asJava)
+          signer.update("data".getBytes(UTF_8))
+
+          assertTrue(!keyPair.verify("data", es384Signature(signer.sign())))
+        }
+        test("rejects a signature of the wrong length or with components outside the curve order") {
+          val keyPair   = KeyPair.P384()
+          val signature = keyPair.sign[String, ES384]("data").underlying.toByteArray
+
+          val malformed: Seq[Array[Byte]] = Seq(
+            signature.dropRight(1),
+            signature :+ 0x00.toByte,
+            Array.emptyByteArray,
+            Array.fill[Byte](96)(0),
+            Array.fill[Byte](96)(0xff.toByte)
+          )
+
+          checkAll(Gen.fromIterable(malformed)) { malformed =>
+            assertTrue(!keyPair.verify("data", es384Signature(malformed)))
+          }
+        }
+        test("verifies an R||S signature from another implementation") {
+          val keyPair = KeyPair.P384()
+
+          check(Gen.string) { data =>
+            val signer = new ECDSASigner()
+            signer.init(true, PrivateKeyFactory.createKey(keyPair.privateKey.asJava.getEncoded))
+            val Array(r, s) = signer.generateSignature(sha384(data)): @unchecked
+
+            val joseSignature = BigIntegers.asUnsignedByteArray(48, r) ++ BigIntegers.asUnsignedByteArray(48, s)
+
+            assertTrue(keyPair.verify(data, es384Signature(joseSignature)))
+          }
+        }
+        test("produces a signature another implementation verifies as R||S") {
+          val keyPair = KeyPair.P384()
+
+          check(Gen.string) { data =>
+            val signature = keyPair.sign[String, ES384](data).underlying.toByteArray
+            val (r, s)    = signature.splitAt(48)
+
+            val verifier = new ECDSASigner()
+            verifier.init(false, PublicKeyFactory.createKey(keyPair.publicKey.asJava.getEncoded))
+
+            assertTrue(verifier.verifySignature(sha384(data), new BigInteger(1, r), new BigInteger(1, s)))
+          }
+        }
+        test("verifies a signature whose R and S both begin with a zero byte") {
+          for {
+            publicKey <- ZIO.fromEither(PublicKey.P384(zeroLedPublicKey))
+          } yield assertTrue(publicKey.verify("padded", es384Signature(zeroLedSignature)))
+        }
+        test("rejects a signature shortened by stripping the leading zeros of R and S") {
+          val (r, s)    = zeroLedSignature.splitAt(48)
+          val shortened = r.drop(1) ++ s.drop(1)
+
+          for {
+            publicKey <- ZIO.fromEither(PublicKey.P384(zeroLedPublicKey))
+          } yield assertTrue(!publicKey.verify("padded", es384Signature(shortened)))
+        }
+        test("signs only with a P-384 key") {
+          val fitting  = typeChecks("""KeyPair.P384().sign[String, algorithm.ES384]("data")""")
+          val mismatch = typeChecks("""KeyPair.RSA().sign[String, algorithm.ES384]("data")""")
+
+          assertTrue(fitting, !mismatch)
         }
       }
     }

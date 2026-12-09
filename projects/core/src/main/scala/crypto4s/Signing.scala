@@ -1,5 +1,7 @@
 package crypto4s
 
+import crypto4s.algorithm.ES384
+import crypto4s.algorithm.P384
 import crypto4s.algorithm.RS256
 import crypto4s.algorithm.RSA
 import java.security.Signature as JSignature
@@ -16,6 +18,15 @@ object Signing {
       verifier.initSign(key.asJava)
       verifier.update(data)
       verifier.sign()
+    }
+  }
+
+  given es384: Signing[ES384, P384] with {
+    override def sign(key: PrivateKey[P384], data: Array[Byte]): Array[Byte] = {
+      val signer = JSignature.getInstance(ES384.signatureAlgorithm)
+      signer.initSign(key.asJava)
+      signer.update(data)
+      signer.sign()
     }
   }
 }
