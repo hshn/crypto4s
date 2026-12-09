@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/hshn/crypto4s/compare/v0.8.0...v0.9.0) (2026-12-09)
+
+
+### Features
+
+* support ES384 signatures and P-384 certificates ([#181](https://github.com/hshn/crypto4s/issues/181)) ([9fb486a](https://github.com/hshn/crypto4s/commit/9fb486a5f7946160183d0666665c304d2b11d991))
+
 ## [0.8.0](https://github.com/hshn/crypto4s/compare/v0.7.0...v0.8.0) (2026-12-04)
 
 
