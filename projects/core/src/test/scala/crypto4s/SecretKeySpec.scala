@@ -84,13 +84,18 @@ object SecretKeySpec extends ZIOSpecDefault {
         }
       }
 
-      test("a user-defined type's own deserialization failure reaches the caller") {
+      test("a user-defined type's deserialization failure reaches the caller with its own description") {
         val secretKey = SecretKey.AES()
 
         check(Gen.listOf(Gen.byte)) { bytes =>
           val encrypted = Encrypted[algorithm.AESGCM, Pin](secretKey.encrypt(bytes.toArray).blob)
 
-          assertTrue(secretKey.decrypt(encrypted).is(_.left).isInstanceOf[NotAPin])
+          assertTrue(
+            secretKey
+              .decrypt(encrypted)
+              .is(_.left.subtype[DeserializationException.InvalidBytes])
+              .getMessage == s"Not a PIN: ${bytes.length} bytes"
+          )
         }
       }
 
@@ -219,9 +224,8 @@ object SecretKeySpec extends ZIOSpecDefault {
 
   final private case class Pin(digits: String)
 
-  final private class NotAPin(bytes: Array[Byte]) extends DeserializationException(s"Not a PIN: ${bytes.length} bytes")
-
   private given Deserializable[Pin] with {
-    override def deserialize(a: Array[Byte]): Either[DeserializationException, Pin] = Left(new NotAPin(a))
+    override def deserialize(a: Array[Byte]): Either[DeserializationException, Pin] =
+      Left(new DeserializationException.InvalidBytes(s"Not a PIN: ${a.length} bytes"))
   }
 }
