@@ -84,6 +84,21 @@ object SecretKeySpec extends ZIOSpecDefault {
         }
       }
 
+      test("a user-defined type's deserialization failure reaches the caller with its own description") {
+        val secretKey = SecretKey.AES()
+
+        check(Gen.listOf(Gen.byte)) { bytes =>
+          val encrypted = Encrypted[algorithm.AESGCM, Pin](secretKey.encrypt(bytes.toArray).blob)
+
+          assertTrue(
+            secretKey
+              .decrypt(encrypted)
+              .is(_.left.subtype[DeserializationException.InvalidBytes])
+              .getMessage == s"Not a PIN: ${bytes.length} bytes"
+          )
+        }
+      }
+
       test("produces AES-GCM ciphertext a standard decryptor can read") {
         val secretKey = SecretKey.AES()
         val plaintext = "interoperable"
@@ -206,4 +221,11 @@ object SecretKeySpec extends ZIOSpecDefault {
   }
 
   private val distinctContexts = (Gen.string <*> Gen.string).filter((bound, other) => bound != other)
+
+  final private case class Pin(digits: String)
+
+  private given Deserializable[Pin] with {
+    override def deserialize(a: Array[Byte]): Either[DeserializationException, Pin] =
+      Left(new DeserializationException.InvalidBytes(s"Not a PIN: ${a.length} bytes"))
+  }
 }
