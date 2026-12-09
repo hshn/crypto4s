@@ -93,6 +93,16 @@ object KeyPairSpec extends ZIOSpecDefault {
       test("rejects an RSA private key") {
         assertTrue(PrivateKey.P384(KeyPair.RSA(keySize = 2048).privateKey.asJava.getEncoded).isLeft)
       }
+      test("rejects bytes that are not a public key") {
+        check(Gen.listOf(Gen.byte)) { bytes =>
+          assertTrue(PublicKey.P384(bytes.toArray).isLeft)
+        }
+      }
+      test("rejects bytes that are not a private key") {
+        check(Gen.listOf(Gen.byte)) { bytes =>
+          assertTrue(PrivateKey.P384(bytes.toArray).isLeft)
+        }
+      }
       test("deserializes a P-384 private key") {
         val keyPair = KeyPair.P384()
 
@@ -364,12 +374,17 @@ object KeyPairSpec extends ZIOSpecDefault {
 
           assertTrue(!keyPair.verify("data", es384Signature(signer.sign())))
         }
-        test("rejects a signature of the wrong length or with zero components") {
+        test("rejects a signature of the wrong length or with components outside the curve order") {
           val keyPair   = KeyPair.P384()
           val signature = keyPair.sign[String, ES384]("data").underlying.toByteArray
 
-          val malformed: Seq[Array[Byte]] =
-            Seq(signature.dropRight(1), signature :+ 0x00.toByte, Array.emptyByteArray, Array.fill[Byte](96)(0))
+          val malformed: Seq[Array[Byte]] = Seq(
+            signature.dropRight(1),
+            signature :+ 0x00.toByte,
+            Array.emptyByteArray,
+            Array.fill[Byte](96)(0),
+            Array.fill[Byte](96)(0xff.toByte)
+          )
 
           checkAll(Gen.fromIterable(malformed)) { malformed =>
             assertTrue(!keyPair.verify("data", es384Signature(malformed)))
