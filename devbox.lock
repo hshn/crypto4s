@@ -148,51 +148,31 @@
         }
       }
     },
-    "temurin-bin@22.0.1": {
-      "last_modified": "2024-10-13T23:44:06Z",
-      "resolved": "github:NixOS/nixpkgs/d4f247e89f6e10120f911e2e2d2254a050d0f732#temurin-bin",
+    "temurin-bin-25@25.0.5.1": {
+      "last_modified": "2026-12-08T14:15:20Z",
+      "resolved": "github:NixOS/nixpkgs/9215894a320ddc5c43b6bae70a5aee66b7fe061a#temurin-bin-25",
       "source": "devbox-search",
-      "version": "22.0.1",
+      "version": "25.0.5.1",
       "systems": {
         "aarch64-darwin": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/2sjasf507spm5swg53c0a6dxabcxqkz2-temurin-bin-22.0.1",
+              "path": "/nix/store/1kzl0ib3127mz75s5cwi77mvwyl5awsl-temurin-bin-25.0.5.1",
               "default": true
             }
           ],
-          "store_path": "/nix/store/2sjasf507spm5swg53c0a6dxabcxqkz2-temurin-bin-22.0.1"
-        },
-        "aarch64-linux": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/m3jdxn5kh2b51aqlwmm655f03lbhq4ms-temurin-bin-22.0.1",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/m3jdxn5kh2b51aqlwmm655f03lbhq4ms-temurin-bin-22.0.1"
-        },
-        "x86_64-darwin": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/b9fmvshgzi8masd6pdwab21xy416sxbc-temurin-bin-22.0.1",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/b9fmvshgzi8masd6pdwab21xy416sxbc-temurin-bin-22.0.1"
+          "store_path": "/nix/store/1kzl0ib3127mz75s5cwi77mvwyl5awsl-temurin-bin-25.0.5.1"
         },
         "x86_64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/p3fbssw0vk4afv4fby00g2sh33r74cam-temurin-bin-22.0.1",
+              "path": "/nix/store/ckcb9lv5wrjjgsz7lidrhbz31dvwiz12-temurin-bin-25.0.5.1",
               "default": true
             }
           ],
-          "store_path": "/nix/store/p3fbssw0vk4afv4fby00g2sh33r74cam-temurin-bin-22.0.1"
+          "store_path": "/nix/store/ckcb9lv5wrjjgsz7lidrhbz31dvwiz12-temurin-bin-25.0.5.1"
         }
       }
     }

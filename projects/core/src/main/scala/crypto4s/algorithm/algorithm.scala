@@ -37,6 +37,31 @@ case object P384 {
     Either.cond(isCurveOf(key), (), new InvalidKeySpecException(s"Expected a key on P-384 ($curveName)"))
 }
 
+// FIPS 203 key encapsulation. Each parameter set has its own OID, key sizes and encapsulation size, so a key of one cannot be used as
+// another.
+sealed trait MLKEM {
+  private[crypto4s] def parameterSet: String
+  private[crypto4s] def encapsulationLength: Int
+}
+
+type MLKEM512 = MLKEM512.type
+case object MLKEM512 extends MLKEM {
+  private[crypto4s] val parameterSet: String     = "ML-KEM-512"
+  private[crypto4s] val encapsulationLength: Int = 768
+}
+
+type MLKEM768 = MLKEM768.type
+case object MLKEM768 extends MLKEM {
+  private[crypto4s] val parameterSet: String     = "ML-KEM-768"
+  private[crypto4s] val encapsulationLength: Int = 1088
+}
+
+type MLKEM1024 = MLKEM1024.type
+case object MLKEM1024 extends MLKEM {
+  private[crypto4s] val parameterSet: String     = "ML-KEM-1024"
+  private[crypto4s] val encapsulationLength: Int = 1568
+}
+
 // encryption algorithms
 type RSAOAEP256 = RSAOAEP256.type
 case object RSAOAEP256 {

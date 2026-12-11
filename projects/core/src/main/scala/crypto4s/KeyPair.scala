@@ -44,6 +44,10 @@ object KeyPair {
     fromJava(keyGen.generateKeyPair())
   }
 
+  // Looking the generator up by the parameter-set name, not the bare "ML-KEM", is what fixes the parameter set
+  def MLKEM[K <: algorithm.MLKEM](parameterSet: K): KeyPair[K] =
+    fromJava(KeyPairGenerator.getInstance(parameterSet.parameterSet).generateKeyPair())
+
   def fromJava[Alg](
     keyPair: JKeyPair
   ): KeyPair[Alg] = KeyPair(
