@@ -40,6 +40,13 @@ object PublicKey {
     case e: InvalidKeySpecException => Left(e)
   }
 
+  // The factory named after the parameter set rejects a key of another parameter set
+  def MLKEM[K <: algorithm.MLKEM](parameterSet: K, key: Array[Byte]): Either[InvalidKeySpecException, PublicKey[K]] = try {
+    Right(fromJava(KeyFactory.getInstance(parameterSet.parameterSet).generatePublic(new X509EncodedKeySpec(key))))
+  } catch {
+    case e: InvalidKeySpecException => Left(e)
+  }
+
   def fromJava[Alg](key: JPublicKey): PublicKey[Alg] = JavaPublicKey(
     delegate = key
   )

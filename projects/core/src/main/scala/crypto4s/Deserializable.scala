@@ -1,6 +1,7 @@
 package crypto4s
 
 import crypto4s.algorithm.AES
+import crypto4s.algorithm.MLKEM
 import crypto4s.algorithm.P384
 import crypto4s.algorithm.RSA
 
@@ -22,6 +23,13 @@ object Deserializable {
   given p384PrivateKey: Deserializable[PrivateKey[P384]] with {
     override def deserialize(a: Array[Byte]): Either[DeserializationException, PrivateKey[P384]] =
       PrivateKey.P384(a).left.map(e => new DeserializationException.InvalidKeyBytes("P-384 private key", e))
+  }
+  given mlkemPrivateKey[K <: MLKEM](using parameterSet: ValueOf[K]): Deserializable[PrivateKey[K]] with {
+    override def deserialize(a: Array[Byte]): Either[DeserializationException, PrivateKey[K]] =
+      PrivateKey
+        .MLKEM(parameterSet.value, a)
+        .left
+        .map(e => new DeserializationException.InvalidKeyBytes(s"${parameterSet.value.parameterSet} private key", e))
   }
   given Deserializable[SecretKey[AES]] with {
     override def deserialize(a: Array[Byte]): Either[DeserializationException, SecretKey[AES]] =

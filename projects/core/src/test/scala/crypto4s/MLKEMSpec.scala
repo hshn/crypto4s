@@ -4,12 +4,14 @@ import crypto4s.algorithm.MLKEM1024
 import crypto4s.algorithm.MLKEM512
 import crypto4s.algorithm.MLKEM768
 import java.security.KeyFactory
+import java.security.KeyPairGenerator
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
 import javax.crypto.KEM
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import scala.compiletime.testing.typeChecks
 import zio.Scope
+import zio.ZIO
 import zio.test.*
 
 object MLKEMSpec extends ZIOSpecDefault {
@@ -121,6 +123,87 @@ object MLKEMSpec extends ZIOSpecDefault {
         val aesKey                        = sharedSecret.toAESKey.asJava.getEncoded
 
         assertTrue(aesKey.length == 32, aesKey sameElements sharedSecret.toByteArray)
+      }
+    }
+
+    suiteAll("ML-KEM keys") {
+      test("reads back a generated public key") {
+        eachParameterSet([K <: algorithm.MLKEM] =>
+          (parameterSet: K) => {
+            val keyPair = KeyPair.MLKEM(parameterSet)
+            val result  = PublicKey.MLKEM(parameterSet, keyPair.publicKey.asJava.getEncoded).map { publicKey =>
+              val Encapsulated(sharedSecret, encapsulation) = publicKey.encapsulate()
+              keyPair.decapsulate(encapsulation) == sharedSecret
+            }
+
+            assertTrue(result == Right(true))
+          }
+        )
+      }
+      test("reads back a generated private key") {
+        eachParameterSet([K <: algorithm.MLKEM] =>
+          (parameterSet: K) => {
+            val keyPair                                   = KeyPair.MLKEM(parameterSet)
+            val Encapsulated(sharedSecret, encapsulation) = keyPair.encapsulate()
+            val result = PrivateKey.MLKEM(parameterSet, keyPair.privateKey.asJava.getEncoded).map(_.decapsulate(encapsulation))
+
+            assertTrue(result == Right(sharedSecret))
+          }
+        )
+      }
+      test("reads a private key encoded with the expanded key by another implementation") {
+        val theirs         = KeyPairGenerator.getInstance("ML-KEM-1024", bouncyCastle).generateKeyPair()
+        val encodedPrivate = theirs.getPrivate.getEncoded
+
+        for {
+          publicKey  <- ZIO.fromEither(PublicKey.MLKEM(MLKEM1024, theirs.getPublic.getEncoded))
+          privateKey <- ZIO.fromEither(PrivateKey.MLKEM(MLKEM1024, encodedPrivate))
+        } yield {
+          val Encapsulated(sharedSecret, encapsulation) = publicKey.encapsulate()
+
+          assertTrue(encodedPrivate.length == 3266, privateKey.decapsulate(encapsulation) == sharedSecret)
+        }
+      }
+      test("rejects a public key of another parameter set") {
+        check(parameterSets, parameterSets) { (parameterSet, other) =>
+          val result = PublicKey.MLKEM(parameterSet, KeyPair.MLKEM(other).publicKey.asJava.getEncoded)
+
+          assertTrue(result.isLeft == (parameterSet != other))
+        }
+      }
+      test("rejects a private key of another parameter set") {
+        check(parameterSets, parameterSets) { (parameterSet, other) =>
+          val result = PrivateKey.MLKEM(parameterSet, KeyPair.MLKEM(other).privateKey.asJava.getEncoded)
+
+          assertTrue(result.isLeft == (parameterSet != other))
+        }
+      }
+      test("rejects an RSA public key") {
+        assertTrue(PublicKey.MLKEM(MLKEM1024, KeyPair.RSA(keySize = 2048).publicKey.asJava.getEncoded).isLeft)
+      }
+      test("rejects an RSA private key") {
+        assertTrue(PrivateKey.MLKEM(MLKEM1024, KeyPair.RSA(keySize = 2048).privateKey.asJava.getEncoded).isLeft)
+      }
+      test("rejects bytes that are not a key") {
+        check(Gen.listOf(Gen.byte)) { bytes =>
+          assertTrue(PublicKey.MLKEM(MLKEM1024, bytes.toArray).isLeft, PrivateKey.MLKEM(MLKEM1024, bytes.toArray).isLeft)
+        }
+      }
+      test("deserializes an ML-KEM private key") {
+        val keyPair                                   = KeyPair.MLKEM(MLKEM1024)
+        val Encapsulated(sharedSecret, encapsulation) = keyPair.encapsulate()
+        val result = keyPair.privateKey.asJava.getEncoded.deserialize[PrivateKey[MLKEM1024]].map(_.decapsulate(encapsulation))
+
+        assertTrue(result == Right(sharedSecret))
+      }
+      test("bytes that are not an ML-KEM private key are reported as invalid key bytes") {
+        assertTrue(
+          "not a key"
+            .getBytes("UTF-8")
+            .deserialize[PrivateKey[MLKEM1024]]
+            .is(_.left)
+            .isInstanceOf[DeserializationException.InvalidKeyBytes]
+        )
       }
     }
   }
