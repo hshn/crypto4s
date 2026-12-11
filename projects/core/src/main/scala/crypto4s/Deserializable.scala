@@ -2,6 +2,9 @@ package crypto4s
 
 import crypto4s.algorithm.AES
 import crypto4s.algorithm.RSA
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.StandardCharsets
 
 trait Deserializable[A] {
   def deserialize(a: Array[Byte]): Either[DeserializationException, A]
@@ -12,7 +15,9 @@ object Deserializable {
     override def deserialize(a: Array[Byte]): Either[DeserializationException, Array[Byte]] = Right(a)
   }
   given Deserializable[String] with {
-    override def deserialize(a: Array[Byte]): Either[DeserializationException, String] = Right(new String(a))
+    override def deserialize(a: Array[Byte]): Either[DeserializationException, String] =
+      try Right(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(a)).toString)
+      catch case e: CharacterCodingException => Left(new DeserializationException.InvalidUtf8Bytes(e))
   }
   given Deserializable[PrivateKey[RSA]] with {
     override def deserialize(a: Array[Byte]): Either[DeserializationException, PrivateKey[RSA]] =
