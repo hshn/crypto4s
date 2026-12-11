@@ -14,6 +14,7 @@ trait PublicKey[Alg] { self =>
     encrypting.encrypt(self, a, context)
   def verify[A: BlobEncoder, SignAlg](a: A, signature: Signed[SignAlg, A])(using verification: Verification[SignAlg, Alg]): Boolean =
     verification.verify(key = self, a = a, signature = signature)
+  def encapsulate()(using keyEncapsulation: KeyEncapsulation[Alg]): Encapsulated[Alg] = keyEncapsulation.encapsulate(self)
 
   def asJava: JPublicKey
 }

@@ -15,6 +15,8 @@ trait PrivateKey[Alg] { self =>
   ): Either[Decrypting.Error, A] =
     decrypting.decrypt(self, encrypted, context)
   def sign[A: BlobEncoder, SignAlg](a: A)(using signing: Signing[SignAlg, Alg]): Signed[SignAlg, A] = signing.sign[A](key = self, a = a)
+  def decapsulate(encapsulation: Encapsulation[Alg])(using keyEncapsulation: KeyEncapsulation[Alg]): SharedSecret =
+    keyEncapsulation.decapsulate(self, encapsulation)
 
   def asJava: JPrivateKey
 }
