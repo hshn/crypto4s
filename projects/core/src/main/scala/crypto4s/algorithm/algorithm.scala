@@ -80,6 +80,10 @@ case object AESGCM {
   private[crypto4s] val tagLength: Int         = 128
 }
 
+// The ciphertext is the ML-KEM encapsulation followed by AES-GCM output keyed by the shared secret
+type MLKEMAESGCM = MLKEMAESGCM.type
+case object MLKEMAESGCM
+
 type SHA1 = SHA1.type
 case object SHA1
 

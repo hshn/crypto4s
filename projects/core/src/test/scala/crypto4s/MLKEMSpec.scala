@@ -3,6 +3,7 @@ package crypto4s
 import crypto4s.algorithm.MLKEM1024
 import crypto4s.algorithm.MLKEM512
 import crypto4s.algorithm.MLKEM768
+import crypto4s.algorithm.MLKEMAESGCM
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.spec.PKCS8EncodedKeySpec
@@ -18,12 +19,19 @@ object MLKEMSpec extends ZIOSpecDefault {
   private val parameterSets = Gen.fromIterable(Seq(MLKEM512, MLKEM768, MLKEM1024))
 
   // The givens read the parameter set from its singleton type, which a generated value widened to MLKEM no longer carries
-  private def eachParameterSet(body: [K <: algorithm.MLKEM] => K => ValueOf[K] ?=> TestResult) =
-    check(parameterSets) {
+  private def withParameterSet[A](parameterSet: algorithm.MLKEM)(body: [K <: algorithm.MLKEM] => K => ValueOf[K] ?=> A): A =
+    parameterSet match {
       case MLKEM512  => body(MLKEM512)
       case MLKEM768  => body(MLKEM768)
       case MLKEM1024 => body(MLKEM1024)
     }
+
+  private def eachParameterSet(body: [K <: algorithm.MLKEM] => K => ValueOf[K] ?=> TestResult) =
+    check(parameterSets)(withParameterSet(_)(body))
+
+  private val distinctContexts = (Gen.string <*> Gen.string).filter((bound, other) => bound != other)
+
+  private def ciphertext(bytes: Array[Byte]) = Encrypted[MLKEMAESGCM, String](Blob.wrap(bytes))
 
   private val publicKeyLength: Map[algorithm.MLKEM, Int] = Map(MLKEM512 -> 822, MLKEM768 -> 1206, MLKEM1024 -> 1590)
 
@@ -76,9 +84,9 @@ object MLKEMSpec extends ZIOSpecDefault {
       test("decapsulates an encapsulation made by another implementation") {
         eachParameterSet([K <: algorithm.MLKEM] =>
           (parameterSet: K) => {
-            val keyPair     = KeyPair.MLKEM(parameterSet)
-            val theirs      = KEM.getInstance("ML-KEM", bouncyCastle).newEncapsulator(bouncyCastlePublicKey(keyPair.publicKey)).encapsulate()
-            val recovered   = Encapsulation(parameterSet, theirs.encapsulation).map(keyPair.decapsulate(_).toByteArray)
+            val keyPair   = KeyPair.MLKEM(parameterSet)
+            val theirs    = KEM.getInstance("ML-KEM", bouncyCastle).newEncapsulator(bouncyCastlePublicKey(keyPair.publicKey)).encapsulate()
+            val recovered = Encapsulation(parameterSet, theirs.encapsulation).map(keyPair.decapsulate(_).toByteArray)
             val theirSecret = theirs.key.getEncoded
 
             assertTrue(recovered.map(Blob(_)) == Right(Blob(theirSecret)))
@@ -204,6 +212,102 @@ object MLKEMSpec extends ZIOSpecDefault {
             .is(_.left)
             .isInstanceOf[DeserializationException.InvalidKeyBytes]
         )
+      }
+    }
+
+    suiteAll("encrypt and decrypt") {
+      test("round-trips data for each parameter set") {
+        check(parameterSets, Gen.string) { (parameterSet, data) =>
+          withParameterSet(parameterSet)([K <: algorithm.MLKEM] =>
+            (parameterSet: K) => {
+              val keyPair = KeyPair.MLKEM(parameterSet)
+
+              assertTrue(keyPair.decrypt(keyPair.encrypt(data)) == Right(data))
+            }
+          )
+        }
+      }
+      test("round-trips an AES key") {
+        val dek     = SecretKey.AES()
+        val keyPair = KeyPair.MLKEM(MLKEM1024)
+
+        check(Gen.string) { data =>
+          val encryptedData      = dek.encrypt(data)
+          val encryptedSecretKey = keyPair.encrypt(dek)
+
+          for {
+            decryptedSecretKey <- ZIO.fromEither(keyPair.decrypt(encryptedSecretKey))
+            decryptedData      <- ZIO.fromEither(decryptedSecretKey.decrypt(encryptedData))
+          } yield assertTrue(data == decryptedData)
+        }
+      }
+      test("decrypting with another key pair fails authentication") {
+        val encrypted = KeyPair.MLKEM(MLKEM1024).encrypt("secret")
+
+        assertTrue(KeyPair.MLKEM(MLKEM1024).decrypt(encrypted).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
+      }
+      test("decrypting with a key of another parameter set fails without throwing") {
+        check(Gen.string) { data =>
+          val encrypted = KeyPair.MLKEM(MLKEM768).encrypt(data)
+
+          assertTrue(KeyPair.MLKEM(MLKEM1024).decrypt(encrypted).is(_.left).isInstanceOf[DecryptionException])
+        }
+      }
+      test("decrypts with the same context") {
+        val keyPair = KeyPair.MLKEM(MLKEM1024)
+
+        check(Gen.string, Gen.string) { (data, context) =>
+          assertTrue(keyPair.decrypt(keyPair.encrypt(data, context = context), context = context) == Right(data))
+        }
+      }
+      test("rejects a different context") {
+        val keyPair = KeyPair.MLKEM(MLKEM1024)
+
+        check(Gen.string, distinctContexts) { case (data, (bound, other)) =>
+          val encrypted = keyPair.encrypt(data, context = bound)
+
+          assertTrue(keyPair.decrypt(encrypted, context = other).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
+        }
+      }
+      test("rejects a missing context") {
+        val keyPair = KeyPair.MLKEM(MLKEM1024)
+
+        check(Gen.string, Gen.string1(Gen.unicodeChar)) { (data, context) =>
+          val encrypted = keyPair.encrypt(data, context = context)
+
+          assertTrue(keyPair.decrypt(encrypted).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
+        }
+      }
+      test("an altered encapsulation fails authentication") {
+        val keyPair   = KeyPair.MLKEM(MLKEM1024)
+        val encrypted = keyPair.encrypt("secret").blob.toByteArray
+
+        check(Gen.int(0, 1567)) { index =>
+          val altered = encrypted.updated(index, (encrypted(index) ^ 1).toByte)
+
+          assertTrue(keyPair.decrypt(ciphertext(altered)).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
+        }
+      }
+      test("ciphertext shorter than the encapsulation is reported as invalid ciphertext") {
+        val keyPair = KeyPair.MLKEM(MLKEM1024)
+
+        check(Gen.int(0, 1567)) { length =>
+          val result = keyPair.decrypt(ciphertext(new Array[Byte](length)))
+
+          assertTrue(result.is(_.left).isInstanceOf[DecryptionException.InvalidCiphertext])
+        }
+      }
+      test("the ciphertext is the encapsulation followed by AES-GCM output under the shared secret") {
+        val keyPair = KeyPair.MLKEM(MLKEM1024)
+
+        check(Gen.string) { data =>
+          val (head, tail) = keyPair.encrypt(data).blob.toByteArray.splitAt(1568)
+
+          for {
+            encapsulation <- ZIO.fromEither(Encapsulation(MLKEM1024, head))
+            sharedSecret = keyPair.privateKey.decapsulate(encapsulation)
+          } yield assertTrue(sharedSecret.toAESKey.decrypt(Encrypted[algorithm.AESGCM, String](Blob(tail))) == Right(data))
+        }
       }
     }
   }
