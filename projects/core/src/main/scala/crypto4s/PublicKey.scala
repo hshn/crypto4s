@@ -1,9 +1,11 @@
 package crypto4s
 
+import java.security.InvalidKeyException
 import java.security.KeyFactory
 import java.security.PublicKey as JPublicKey
 import java.security.spec.InvalidKeySpecException
 import java.security.spec.X509EncodedKeySpec
+import javax.crypto.KEM
 
 trait PublicKey[Alg] { self =>
   def encrypt[A: BlobEncoder, EncAlg](a: A)(using encrypting: Encrypting[EncAlg, PublicKey[Alg]]): Encrypted[EncAlg, A] =
@@ -42,9 +44,15 @@ object PublicKey {
 
   // The factory named after the parameter set rejects a key of another parameter set
   def MLKEM[K <: algorithm.MLKEM](parameterSet: K, key: Array[Byte]): Either[InvalidKeySpecException, PublicKey[K]] = try {
-    Right(fromJava(KeyFactory.getInstance(parameterSet.parameterSet).generatePublic(new X509EncodedKeySpec(key))))
+    val publicKey = KeyFactory.getInstance(parameterSet.parameterSet).generatePublic(new X509EncodedKeySpec(key))
+    // FIPS 203 section 7.2 requires checking the key's coefficients before use. The JDK runs that check only when an encapsulator is made,
+    // and encapsulation has no error channel to report it through.
+    KEM.getInstance(parameterSet.parameterSet).newEncapsulator(publicKey)
+
+    Right(fromJava(publicKey))
   } catch {
     case e: InvalidKeySpecException => Left(e)
+    case e: InvalidKeyException     => Left(new InvalidKeySpecException(e))
   }
 
   def fromJava[Alg](key: JPublicKey): PublicKey[Alg] = JavaPublicKey(

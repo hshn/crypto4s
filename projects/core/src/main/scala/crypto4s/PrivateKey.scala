@@ -47,6 +47,8 @@ object PrivateKey {
     Right(fromJava(KeyFactory.getInstance(parameterSet.parameterSet).generatePrivate(new PKCS8EncodedKeySpec(key))))
   } catch {
     case e: InvalidKeySpecException => Left(e)
+    // The JDK throws this, not InvalidKeySpecException, for an algorithm identifier in the ML-KEM arc that names no parameter set
+    case e: IllegalArgumentException => Left(new InvalidKeySpecException(e))
   }
 
   def fromJava[Alg](key: JPrivateKey): PrivateKey[Alg] = JavaPrivateKey(

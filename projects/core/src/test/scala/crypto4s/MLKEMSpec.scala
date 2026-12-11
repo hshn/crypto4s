@@ -192,6 +192,27 @@ object MLKEMSpec extends ZIOSpecDefault {
       test("rejects an RSA private key") {
         assertTrue(PrivateKey.MLKEM(MLKEM1024, KeyPair.RSA(keySize = 2048).privateKey.asJava.getEncoded).isLeft)
       }
+      test("rejects a key whose algorithm identifier names no ML-KEM parameter set") {
+        // 2.16.840.1.101.3.4.4.3 (ML-KEM-1024) changed to the unassigned 2.16.840.1.101.3.4.4.9
+        def unassignedOid(encoded: Array[Byte]) = {
+          val oid = Array[Byte](0x06, 0x09, 0x60, 0x86.toByte, 0x48, 0x01, 0x65, 0x03, 0x04, 0x04, 0x03)
+          encoded.updated(encoded.indexOfSlice(oid) + oid.length - 1, 0x09.toByte)
+        }
+        val keyPair = KeyPair.MLKEM(MLKEM1024)
+
+        assertTrue(
+          PublicKey.MLKEM(MLKEM1024, unassignedOid(keyPair.publicKey.asJava.getEncoded)).isLeft,
+          PrivateKey.MLKEM(MLKEM1024, unassignedOid(keyPair.privateKey.asJava.getEncoded)).isLeft
+        )
+      }
+      test("rejects a public key whose coefficients are out of range") {
+        val encoded = KeyPair.MLKEM(MLKEM1024).publicKey.asJava.getEncoded
+        // FIPS 203 section 7.2: every 12-bit coefficient of the encapsulation key must be below q = 3329; 0xFFF is not
+        val coefficients = (encoded.length - 1568) until (encoded.length - 32)
+        val outOfRange   = coefficients.foldLeft(encoded)((bytes, i) => bytes.updated(i, 0xff.toByte))
+
+        assertTrue(PublicKey.MLKEM(MLKEM1024, outOfRange).isLeft)
+      }
       test("rejects bytes that are not a key") {
         check(Gen.listOf(Gen.byte)) { bytes =>
           assertTrue(PublicKey.MLKEM(MLKEM1024, bytes.toArray).isLeft, PrivateKey.MLKEM(MLKEM1024, bytes.toArray).isLeft)
@@ -252,6 +273,12 @@ object MLKEMSpec extends ZIOSpecDefault {
 
           assertTrue(KeyPair.MLKEM(MLKEM1024).decrypt(encrypted).is(_.left).isInstanceOf[DecryptionException])
         }
+      }
+      test("a key of another parameter set fails authentication once the ciphertext is as long as its encapsulation") {
+        // ML-KEM-768 ciphertext is 1116 bytes plus the plaintext; from 452 bytes of plaintext it reaches ML-KEM-1024 decapsulation
+        val encrypted = KeyPair.MLKEM(MLKEM768).encrypt("x" * 1000)
+
+        assertTrue(KeyPair.MLKEM(MLKEM1024).decrypt(encrypted).is(_.left).isInstanceOf[DecryptionException.AuthenticationFailed])
       }
       test("decrypts with the same context") {
         val keyPair = KeyPair.MLKEM(MLKEM1024)
