@@ -10,6 +10,8 @@ import java.security.Signature as JSignature
 import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.ECGenParameterSpec
+import java.security.spec.ECParameterSpec
+import java.security.spec.ECPoint
 import java.util.Base64
 import org.bouncycastle.crypto.digests.SHA256Digest
 import org.bouncycastle.crypto.encodings.OAEPEncoding
@@ -156,6 +158,18 @@ object KeyPairSpec extends ZIOSpecDefault {
       }
       test("P384 rejects a private key on another curve") {
         assertTrue(PrivateKey.P384(p256KeyPair().getPrivate).isLeft)
+      }
+      test("P384 rejects an EC key that carries no domain parameters") {
+        // BouncyCastle's keys for an implicitlyCA curve report no parameters
+        val implicitlyCA = new ECPublicKey {
+          override def getW: ECPoint             = ECPoint.POINT_INFINITY
+          override def getParams: ECParameterSpec = null
+          override def getAlgorithm: String       = "EC"
+          override def getFormat: String          = "X.509"
+          override def getEncoded: Array[Byte]    = Array.emptyByteArray
+        }
+
+        assertTrue(PublicKey.P384(implicitlyCA).isLeft)
       }
       test("P384 rejects an RSA public key") {
         assertTrue(PublicKey.P384(KeyPair.RSA(keySize = 2048).publicKey.asJava).isLeft)

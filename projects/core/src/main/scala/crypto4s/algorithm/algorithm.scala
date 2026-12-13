@@ -30,11 +30,12 @@ case object P384 {
 
   private[crypto4s] def isCurveOf(key: Key): Boolean = key match {
     case key: ECKey =>
-      val params = key.getParams
-      params.getCurve == domain.getCurve &&
-      params.getGenerator == domain.getGenerator &&
-      params.getOrder == domain.getOrder &&
-      params.getCofactor == domain.getCofactor
+      Option(key.getParams).exists { params =>
+        params.getCurve == domain.getCurve &&
+        params.getGenerator == domain.getGenerator &&
+        params.getOrder == domain.getOrder &&
+        params.getCofactor == domain.getCofactor
+      }
     case _ => false
   }
 
