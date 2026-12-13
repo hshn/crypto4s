@@ -4,6 +4,7 @@ import crypto4s.algorithm.MLKEM1024
 import crypto4s.algorithm.MLKEM512
 import crypto4s.algorithm.MLKEM768
 import crypto4s.algorithm.MLKEMAESGCM
+import java.security.InvalidKeyException
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.spec.PKCS8EncodedKeySpec
@@ -11,6 +12,7 @@ import java.security.spec.X509EncodedKeySpec
 import javax.crypto.KEM
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import scala.compiletime.testing.typeChecks
+import scala.util.Try
 import zio.Scope
 import zio.ZIO
 import zio.test.*
@@ -46,6 +48,13 @@ object MLKEMSpec extends ZIOSpecDefault {
 
   private def bouncyCastlePrivateKey(key: PrivateKey[?]) =
     KeyFactory.getInstance("ML-KEM", bouncyCastle).generatePrivate(new PKCS8EncodedKeySpec(key.asJava.getEncoded))
+
+  // Every single-byte inversion, every truncation, and one trailing byte
+  private def damaged(encoded: Array[Byte]) = Gen.fromIterable(
+    encoded.indices.map(i => encoded.updated(i, (encoded(i) ^ 0xff).toByte)) ++ encoded.indices.map(encoded.take) :+ (encoded :+ 0.toByte)
+  )
+
+  private def thrown[A](outcome: => A) = Try(outcome).failed.toOption.map(_.toString)
 
   override def spec: Spec[TestEnvironment & Scope, Any] = suiteAll("ML-KEM") {
     test("generates a key pair of the requested parameter set") {
@@ -124,7 +133,40 @@ object MLKEMSpec extends ZIOSpecDefault {
       test("does not reveal the secret in its string form") {
         val Encapsulated(sharedSecret, _) = KeyPair.MLKEM(MLKEM1024).encapsulate()
 
-        assertTrue(!sharedSecret.toString.contains(Blob(sharedSecret.toByteArray).toHexString))
+        assertTrue(sharedSecret.toString == "SharedSecret(<redacted>)")
+      }
+      test("a key of another parameter set wrapped with fromJava is refused with InvalidKeyException") {
+        val keyPair                        = KeyPair.MLKEM(MLKEM768)
+        val Encapsulated(_, encapsulation) = KeyPair.MLKEM(MLKEM1024).encapsulate()
+        def refused(outcome: => Any)       = Try(outcome).failed.toOption.exists(_.isInstanceOf[InvalidKeyException])
+
+        assertTrue(
+          refused(PublicKey.fromJava[MLKEM1024](keyPair.publicKey.asJava).encapsulate()),
+          refused(PrivateKey.fromJava[MLKEM1024](keyPair.privateKey.asJava).decapsulate(encapsulation))
+        )
+      }
+      test("does not reveal the secret in its hash code") {
+        val Encapsulated(sharedSecret, _) = KeyPair.MLKEM(MLKEM1024).encapsulate()
+        val Encapsulated(other, _)        = KeyPair.MLKEM(MLKEM1024).encapsulate()
+
+        assertTrue(sharedSecret != other, sharedSecret.hashCode == other.hashCode)
+      }
+      test("altering the bytes read out of a secret does not alter the secret") {
+        val Encapsulated(sharedSecret, _) = KeyPair.MLKEM(MLKEM1024).encapsulate()
+        val original                      = Blob(sharedSecret.toByteArray)
+        val read                          = sharedSecret.toByteArray
+        read(0) = (read(0) ^ 1).toByte
+
+        assertTrue(Blob(sharedSecret.toByteArray) == original)
+      }
+      test("altering the bytes an encapsulation was built from does not alter it") {
+        val keyPair                                   = KeyPair.MLKEM(MLKEM1024)
+        val Encapsulated(sharedSecret, encapsulation) = keyPair.encapsulate()
+        val bytes                                     = encapsulation.blob.toByteArray
+        val rebuilt                                   = Encapsulation(MLKEM1024, bytes)
+        bytes(0) = (bytes(0) ^ 1).toByte
+
+        assertTrue(rebuilt.map(keyPair.decapsulate) == Right(sharedSecret))
       }
       test("the secret works as an AES-256 key") {
         val Encapsulated(sharedSecret, _) = KeyPair.MLKEM(MLKEM1024).encapsulate()
@@ -212,6 +254,30 @@ object MLKEMSpec extends ZIOSpecDefault {
         val outOfRange   = coefficients.foldLeft(encoded)((bytes, i) => bytes.updated(i, 0xff.toByte))
 
         assertTrue(PublicKey.MLKEM(MLKEM1024, outOfRange).isLeft)
+      }
+      test("a damaged public key is rejected or encapsulates, never thrown") {
+        val encoded = KeyPair.MLKEM(MLKEM1024).publicKey.asJava.getEncoded
+
+        checkAll(damaged(encoded)) { bytes =>
+          assertTrue(thrown(PublicKey.MLKEM(MLKEM1024, bytes).map(_.encapsulate())) == None)
+        }
+      }
+      test("a damaged private key is rejected or decapsulates, never thrown") {
+        val ours   = KeyPair.MLKEM(MLKEM1024)
+        val theirs = KeyPairGenerator.getInstance("ML-KEM-1024", bouncyCastle).generateKeyPair()
+
+        for {
+          theirPublicKey <- ZIO.fromEither(PublicKey.MLKEM(MLKEM1024, theirs.getPublic.getEncoded))
+          keys = Gen.fromIterable(
+            Seq(
+              ours.privateKey.asJava.getEncoded -> ours.encapsulate().encapsulation,
+              theirs.getPrivate.getEncoded      -> theirPublicKey.encapsulate().encapsulation
+            )
+          )
+          result <- checkAll(keys.flatMap((encoded, encapsulation) => damaged(encoded).map(_ -> encapsulation))) { (bytes, encapsulation) =>
+            assertTrue(thrown(PrivateKey.MLKEM(MLKEM1024, bytes).map(_.decapsulate(encapsulation))) == None)
+          }
+        } yield result
       }
       test("rejects bytes that are not a key") {
         check(Gen.listOf(Gen.byte)) { bytes =>

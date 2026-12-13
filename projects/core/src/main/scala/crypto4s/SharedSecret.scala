@@ -13,6 +13,7 @@ final class SharedSecret private[crypto4s] (private val bytes: Array[Byte]) {
     case other: SharedSecret => MessageDigest.isEqual(bytes, other.bytes)
     case _                   => false
   }
-  override def hashCode(): Int  = java.util.Arrays.hashCode(bytes)
+  // A hash computed from the bytes would carry 32 bits of the secret into whatever reads it
+  override def hashCode(): Int  = 0
   override def toString: String = "SharedSecret(<redacted>)"
 }
