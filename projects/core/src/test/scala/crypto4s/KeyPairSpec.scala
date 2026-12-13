@@ -162,7 +162,7 @@ object KeyPairSpec extends ZIOSpecDefault {
       test("P384 rejects an EC key that carries no domain parameters") {
         // BouncyCastle's keys for an implicitlyCA curve report no parameters
         val implicitlyCA = new ECPublicKey {
-          override def getW: ECPoint             = ECPoint.POINT_INFINITY
+          override def getW: ECPoint              = ECPoint.POINT_INFINITY
           override def getParams: ECParameterSpec = null
           override def getAlgorithm: String       = "EC"
           override def getFormat: String          = "X.509"
