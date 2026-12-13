@@ -11,8 +11,8 @@ final class Encapsulation[Alg] private (val blob: Blob) {
 
 object Encapsulation {
 
-  /** Checks the length here, so that decapsulation cannot fail: a wrong length is the only input ML-KEM decapsulation rejects; any other
-    * bytes decapsulate to a secret unrelated to the sender's (implicit rejection).
+  /** Checks the length here, so that decapsulating with a key of this parameter set cannot fail: a wrong length is the only encapsulation
+    * ML-KEM decapsulation rejects; any other bytes decapsulate to a secret unrelated to the sender's (implicit rejection).
     */
   def apply[K <: algorithm.MLKEM](parameterSet: K, bytes: Array[Byte]): Either[IllegalArgumentException, Encapsulation[K]] =
     Either.cond(

@@ -5,8 +5,14 @@ import javax.crypto.KEM
 
 final case class Encapsulated[Alg](sharedSecret: SharedSecret, encapsulation: Encapsulation[Alg])
 
+/** Keys read with `PublicKey.MLKEM` / `PrivateKey.MLKEM` or generated with `KeyPair.MLKEM` are of the parameter set their type names. A key
+  * wrapped with `fromJava` is trusted to be, and one of another parameter set makes these methods throw `InvalidKeyException`.
+  */
 trait KeyEncapsulation[Alg] {
   def encapsulate(key: PublicKey[Alg]): Encapsulated[Alg]
+
+  /** A private key other than the recipient's, or an altered encapsulation, yields a secret unrelated to the sender's rather than an error.
+    */
   def decapsulate(key: PrivateKey[Alg], encapsulation: Encapsulation[Alg]): SharedSecret
 }
 
