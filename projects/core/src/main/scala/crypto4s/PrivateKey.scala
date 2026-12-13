@@ -42,6 +42,7 @@ object PrivateKey {
       _ <- algorithm.P384.requireCurveOf(key)
     } yield JavaPrivateKey(key)
 
+  @deprecated("Use PrivateKey.RSA or PrivateKey.P384, which check the key's algorithm", since = "0.9.0")
   def fromJava[Alg](key: JPrivateKey): PrivateKey[Alg] = JavaPrivateKey(
     delegate = key
   )

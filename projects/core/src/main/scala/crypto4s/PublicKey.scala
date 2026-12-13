@@ -41,6 +41,7 @@ object PublicKey {
       _ <- algorithm.P384.requireCurveOf(key)
     } yield JavaPublicKey(key)
 
+  @deprecated("Use PublicKey.RSA or PublicKey.P384, which check the key's algorithm", since = "0.9.0")
   def fromJava[Alg](key: JPublicKey): PublicKey[Alg] = JavaPublicKey(
     delegate = key
   )
