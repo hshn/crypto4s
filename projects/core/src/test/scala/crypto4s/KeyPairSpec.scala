@@ -6,6 +6,8 @@ import java.math.BigInteger
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
+import java.security.PrivateKey as JPrivateKey
+import java.security.PublicKey as JPublicKey
 import java.security.Signature as JSignature
 import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPublicKey
@@ -147,11 +149,26 @@ object KeyPairSpec extends ZIOSpecDefault {
       test("RSA rejects an EC private key") {
         assertTrue(PrivateKey.RSA(KeyPair.P384().privateKey.asJava).isLeft)
       }
-      test("RSA rejects an RSASSA-PSS public key, which SHA256withRSA cannot verify with") {
+      test("RSA rejects an RSASSA-PSS public key") {
         assertTrue(PublicKey.RSA(KeyPairGenerator.getInstance("RSASSA-PSS").generateKeyPair().getPublic).isLeft)
       }
       test("RSA rejects an RSASSA-PSS private key") {
         assertTrue(PrivateKey.RSA(KeyPairGenerator.getInstance("RSASSA-PSS").generateKeyPair().getPrivate).isLeft)
+      }
+      test("RSA rejects a key named RSA that does not carry an RSA modulus") {
+        val namedOnly = new JPublicKey {
+          override def getAlgorithm: String    = "RSA"
+          override def getFormat: String       = "X.509"
+          override def getEncoded: Array[Byte] = Array.emptyByteArray
+        }
+
+        assertTrue(PublicKey.RSA(namedOnly).isLeft)
+      }
+      test("RSA rejects a null public key") {
+        assertTrue(PublicKey.RSA(null: JPublicKey).isLeft)
+      }
+      test("RSA rejects a null private key") {
+        assertTrue(PrivateKey.RSA(null: JPrivateKey).isLeft)
       }
       test("P384 rejects a public key on another curve") {
         assertTrue(PublicKey.P384(p256KeyPair().getPublic).isLeft)
