@@ -21,24 +21,26 @@ trait PrivateKey[Alg] { self =>
 
 object PrivateKey {
   def RSA(key: Array[Byte]): Either[InvalidKeySpecException, PrivateKey[algorithm.RSA]] = try {
-    val keySpec    = new PKCS8EncodedKeySpec(key)
-    val keyFactory = KeyFactory.getInstance("RSA")
-    val privateKey = keyFactory.generatePrivate(keySpec)
-
-    Right(fromJava(privateKey))
+    RSA(KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(key)))
   } catch {
     case e: InvalidKeySpecException => Left(e)
   }
+
+  def RSA(key: JPrivateKey): Either[InvalidKeySpecException, PrivateKey[algorithm.RSA]] =
+    for {
+      _ <- algorithm.RSA.requireAlgorithmOf(key)
+    } yield JavaPrivateKey(key)
 
   def P384(key: Array[Byte]): Either[InvalidKeySpecException, PrivateKey[algorithm.P384]] = try {
-    val privateKey = KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(key))
-
-    for {
-      _ <- algorithm.P384.requireCurveOf(privateKey)
-    } yield fromJava(privateKey)
+    P384(KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(key)))
   } catch {
     case e: InvalidKeySpecException => Left(e)
   }
+
+  def P384(key: JPrivateKey): Either[InvalidKeySpecException, PrivateKey[algorithm.P384]] =
+    for {
+      _ <- algorithm.P384.requireCurveOf(key)
+    } yield JavaPrivateKey(key)
 
   def fromJava[Alg](key: JPrivateKey): PrivateKey[Alg] = JavaPrivateKey(
     delegate = key

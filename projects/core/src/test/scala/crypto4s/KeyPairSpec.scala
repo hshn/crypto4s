@@ -118,6 +118,53 @@ object KeyPairSpec extends ZIOSpecDefault {
       }
     }
 
+    suiteAll("Java keys") {
+      test("accepts an RSA public key") {
+        val keyPair = KeyPair.RSA(keySize = 2048)
+
+        assertTrue(PublicKey.RSA(keyPair.publicKey.asJava) == Right(keyPair.publicKey))
+      }
+      test("accepts an RSA private key") {
+        val keyPair = KeyPair.RSA(keySize = 2048)
+
+        assertTrue(PrivateKey.RSA(keyPair.privateKey.asJava) == Right(keyPair.privateKey))
+      }
+      test("accepts a P-384 public key") {
+        val keyPair = KeyPair.P384()
+
+        assertTrue(PublicKey.P384(keyPair.publicKey.asJava) == Right(keyPair.publicKey))
+      }
+      test("accepts a P-384 private key") {
+        val keyPair = KeyPair.P384()
+
+        assertTrue(PrivateKey.P384(keyPair.privateKey.asJava) == Right(keyPair.privateKey))
+      }
+      test("RSA rejects an EC public key") {
+        assertTrue(PublicKey.RSA(KeyPair.P384().publicKey.asJava).isLeft)
+      }
+      test("RSA rejects an EC private key") {
+        assertTrue(PrivateKey.RSA(KeyPair.P384().privateKey.asJava).isLeft)
+      }
+      test("RSA rejects an RSASSA-PSS public key, which SHA256withRSA cannot verify with") {
+        assertTrue(PublicKey.RSA(KeyPairGenerator.getInstance("RSASSA-PSS").generateKeyPair().getPublic).isLeft)
+      }
+      test("RSA rejects an RSASSA-PSS private key") {
+        assertTrue(PrivateKey.RSA(KeyPairGenerator.getInstance("RSASSA-PSS").generateKeyPair().getPrivate).isLeft)
+      }
+      test("P384 rejects a public key on another curve") {
+        assertTrue(PublicKey.P384(p256KeyPair().getPublic).isLeft)
+      }
+      test("P384 rejects a private key on another curve") {
+        assertTrue(PrivateKey.P384(p256KeyPair().getPrivate).isLeft)
+      }
+      test("P384 rejects an RSA public key") {
+        assertTrue(PublicKey.P384(KeyPair.RSA(keySize = 2048).publicKey.asJava).isLeft)
+      }
+      test("P384 rejects an RSA private key") {
+        assertTrue(PrivateKey.P384(KeyPair.RSA(keySize = 2048).privateKey.asJava).isLeft)
+      }
+    }
+
     suiteAll("encrypt and decrypt") {
       test("string: algorithm=RSA") {
         val keyPair = KeyPair.RSA()

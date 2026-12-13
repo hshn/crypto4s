@@ -19,8 +19,8 @@ object Certificate {
   def RSA(der: Array[Byte]): Either[CertificateException, Certificate[algorithm.RSA]] =
     for {
       certificate <- x509(der)
-      key = certificate.getPublicKey.getAlgorithm
-      _ <- Either.cond(key == "RSA", (), new UnexpectedCertificateKey(expected = "RSA", actual = key))
+      key = certificate.getPublicKey
+      _ <- Either.cond(algorithm.RSA.isAlgorithmOf(key), (), new UnexpectedCertificateKey(expected = "RSA", actual = key.getAlgorithm))
     } yield Certificate(certificate)
 
   def P384(der: Array[Byte]): Either[CertificateException, Certificate[algorithm.P384]] =

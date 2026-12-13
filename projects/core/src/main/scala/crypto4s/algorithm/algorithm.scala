@@ -11,7 +11,12 @@ import javax.crypto.spec.OAEPParameterSpec
 import javax.crypto.spec.PSource
 
 type RSA = RSA.type
-case object RSA
+case object RSA {
+  private[crypto4s] def isAlgorithmOf(key: Key): Boolean = key.getAlgorithm == "RSA"
+
+  private[crypto4s] def requireAlgorithmOf(key: Key): Either[InvalidKeySpecException, Unit] =
+    Either.cond(isAlgorithmOf(key), (), new InvalidKeySpecException(s"Expected an RSA key but got ${key.getAlgorithm}"))
+}
 
 type P384 = P384.type
 case object P384 {
