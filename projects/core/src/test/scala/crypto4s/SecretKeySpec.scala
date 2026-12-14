@@ -13,7 +13,7 @@ object SecretKeySpec extends ZIOSpecDefault {
       test("string(algorithm=aes256)") {
         val secretKey = SecretKey.AES()
 
-        check(Gen.alphaNumericStringBounded(0, 256)) { data =>
+        check(Gen.stringBounded(0, 256)(Gen.unicodeChar)) { data =>
           val encrypted: Encrypted[algorithm.AESGCM, String] = secretKey.encrypt(data)
 
           for {
@@ -81,6 +81,20 @@ object SecretKeySpec extends ZIOSpecDefault {
           val encrypted = Encrypted[algorithm.AESGCM, SecretKey[algorithm.AES]](secretKey.encrypt(bytes.toArray).blob)
 
           assertTrue(secretKey.decrypt(encrypted).is(_.left).isInstanceOf[DeserializationException.InvalidKeyBytes])
+        }
+      }
+
+      test("decrypted bytes that are not UTF-8 are reported as invalid UTF-8 bytes") {
+        val secretKey = SecretKey.AES()
+        val notUtf8   = for {
+          prefix <- Gen.listOf(Gen.byte)
+          suffix <- Gen.listOf(Gen.byte)
+        } yield (prefix :+ 0xff.toByte) ++ suffix
+
+        check(notUtf8) { bytes =>
+          val encrypted = Encrypted[algorithm.AESGCM, String](secretKey.encrypt(bytes.toArray).blob)
+
+          assertTrue(secretKey.decrypt(encrypted).is(_.left).isInstanceOf[DeserializationException.InvalidUtf8Bytes])
         }
       }
 
