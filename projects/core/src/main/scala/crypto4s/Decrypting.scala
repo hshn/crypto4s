@@ -2,6 +2,8 @@ package crypto4s
 
 import crypto4s.algorithm.AES
 import crypto4s.algorithm.AESGCM
+import crypto4s.algorithm.MLKEM
+import crypto4s.algorithm.MLKEMAESGCM
 import crypto4s.algorithm.RSA
 import crypto4s.algorithm.RSAOAEP256
 import java.security.interfaces.RSAKey
@@ -49,6 +51,23 @@ object Decrypting {
         } catch {
           case e: BadPaddingException => Left(new DecryptionException.AuthenticationFailed(e))
         }
+    }
+  }
+
+  given mlkemAESGCM[K <: MLKEM](using
+    parameterSet: ValueOf[K],
+    keyEncapsulation: KeyEncapsulation[K]
+  ): Decrypting[MLKEMAESGCM, PrivateKey[K]] with {
+    override def decrypt(key: PrivateKey[K], data: Array[Byte], context: Array[Byte]): Either[DecryptionException, Array[Byte]] = {
+      val (head, ciphertext) = data.splitAt(parameterSet.value.encapsulationLength)
+
+      for {
+        encapsulation <- Encapsulation(parameterSet.value, head).left.map { e =>
+          new DecryptionException.InvalidCiphertext(s"Ciphertext is shorter than the encapsulation: ${data.length} bytes", e)
+        }
+        sharedSecret = keyEncapsulation.decapsulate(key, encapsulation)
+        plaintext <- summon[Decrypting[AESGCM, SecretKey[AES]]].decrypt(sharedSecret.toAESKey, ciphertext, context)
+      } yield plaintext
     }
   }
 

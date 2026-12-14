@@ -1,10 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.14.0/.schema/devbox.schema.json",
   "packages": [
-    "temurin-bin@22.0.1",
     "sbt@2.1.2",
     "oh-my-zsh@2025-03-11",
-    "git@2.56.1"
+    "git@2.56.1",
+    "temurin-bin-25@25.0.5.1"
   ],
   "shell": {
     "init_hook": [],

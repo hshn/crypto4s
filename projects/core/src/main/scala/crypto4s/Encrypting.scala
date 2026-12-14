@@ -2,6 +2,8 @@ package crypto4s
 
 import crypto4s.algorithm.AES
 import crypto4s.algorithm.AESGCM
+import crypto4s.algorithm.MLKEM
+import crypto4s.algorithm.MLKEMAESGCM
 import crypto4s.algorithm.RSA
 import crypto4s.algorithm.RSAOAEP256
 import java.security.SecureRandom
@@ -33,6 +35,13 @@ object Encrypting {
       cipher.updateAAD(context)
       val ciphertext = cipher.doFinal(data)
       iv ++ ciphertext
+    }
+  }
+
+  given mlkemAESGCM[K <: MLKEM](using keyEncapsulation: KeyEncapsulation[K]): Encrypting[MLKEMAESGCM, PublicKey[K]] with {
+    override def encrypt(key: PublicKey[K], data: Array[Byte], context: Array[Byte]): Array[Byte] = {
+      val Encapsulated(sharedSecret, encapsulation) = keyEncapsulation.encapsulate(key)
+      encapsulation.blob.toByteArray ++ summon[Encrypting[AESGCM, SecretKey[AES]]].encrypt(sharedSecret.toAESKey, data, context)
     }
   }
 
