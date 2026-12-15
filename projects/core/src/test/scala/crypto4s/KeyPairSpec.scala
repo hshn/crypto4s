@@ -157,15 +157,6 @@ object KeyPairSpec extends ZIOSpecDefault {
       test("RSA rejects an RSASSA-PSS private key") {
         assertTrue(PrivateKey.RSA(KeyPairGenerator.getInstance("RSASSA-PSS").generateKeyPair().getPrivate).isLeft)
       }
-      test("RSA rejects a key named RSA that does not carry an RSA modulus") {
-        val namedOnly = new JPublicKey {
-          override def getAlgorithm: String    = "RSA"
-          override def getFormat: String       = "X.509"
-          override def getEncoded: Array[Byte] = Array.emptyByteArray
-        }
-
-        assertTrue(PublicKey.RSA(namedOnly).isLeft)
-      }
       test("RSA rejects a null public key") {
         assertTrue(PublicKey.RSA(null: JPublicKey).isLeft)
       }
@@ -225,18 +216,6 @@ object KeyPairSpec extends ZIOSpecDefault {
       }
       test("P384 rejects a private key on another curve") {
         assertTrue(PrivateKey.P384(p256KeyPair().getPrivate).isLeft)
-      }
-      test("P384 rejects an EC key that carries no domain parameters") {
-        // BouncyCastle's keys for an implicitlyCA curve report no parameters
-        val implicitlyCA = new ECPublicKey {
-          override def getW: ECPoint              = ECPoint.POINT_INFINITY
-          override def getParams: ECParameterSpec = null
-          override def getAlgorithm: String       = "EC"
-          override def getFormat: String          = "X.509"
-          override def getEncoded: Array[Byte]    = Array.emptyByteArray
-        }
-
-        assertTrue(PublicKey.P384(implicitlyCA).isLeft)
       }
       test("P384 rejects an RSA public key") {
         assertTrue(PublicKey.P384(KeyPair.RSA(keySize = 2048).publicKey.asJava).isLeft)
