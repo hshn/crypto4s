@@ -20,26 +20,30 @@ trait PublicKey[Alg] { self =>
 
 object PublicKey {
   def RSA(key: Array[Byte]): Either[InvalidKeySpecException, PublicKey[algorithm.RSA]] = try {
-    RSA(KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(key)))
+    val publicKey = KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(key))
+
+    for {
+      _ <- algorithm.RSA.requireAlgorithmOf(publicKey)
+    } yield JavaPublicKey(publicKey)
   } catch {
     case e: InvalidKeySpecException => Left(e)
   }
 
   def RSA(key: JPublicKey): Either[InvalidKeySpecException, PublicKey[algorithm.RSA]] =
-    for {
-      _ <- algorithm.RSA.requireAlgorithmOf(key)
-    } yield JavaPublicKey(key)
+    JavaKey.encoded(key).flatMap(RSA(_))
 
   def P384(key: Array[Byte]): Either[InvalidKeySpecException, PublicKey[algorithm.P384]] = try {
-    P384(KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(key)))
+    val publicKey = KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(key))
+
+    for {
+      _ <- algorithm.P384.requireCurveOf(publicKey)
+    } yield JavaPublicKey(publicKey)
   } catch {
     case e: InvalidKeySpecException => Left(e)
   }
 
   def P384(key: JPublicKey): Either[InvalidKeySpecException, PublicKey[algorithm.P384]] =
-    for {
-      _ <- algorithm.P384.requireCurveOf(key)
-    } yield JavaPublicKey(key)
+    JavaKey.encoded(key).flatMap(P384(_))
 
   @deprecated("Use PublicKey.RSA or PublicKey.P384, which check the key's algorithm", since = "0.9.0")
   def fromJava[Alg](key: JPublicKey): PublicKey[Alg] = JavaPublicKey(

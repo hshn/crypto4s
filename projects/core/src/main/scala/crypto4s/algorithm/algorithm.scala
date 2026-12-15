@@ -3,7 +3,6 @@ package crypto4s.algorithm
 import java.security.AlgorithmParameters
 import java.security.Key
 import java.security.interfaces.ECKey
-import java.security.interfaces.RSAKey
 import java.security.spec.ECGenParameterSpec
 import java.security.spec.ECParameterSpec
 import java.security.spec.InvalidKeySpecException
@@ -13,14 +12,12 @@ import javax.crypto.spec.PSource
 
 type RSA = RSA.type
 case object RSA {
-  // RFC 4055 restricts an id-RSASSA-PSS key to PSS, while an RSA key here also serves RS256 and RSA-OAEP
-  private[crypto4s] def isAlgorithmOf(key: Key): Boolean = key match {
-    case key: RSAKey => key.getAlgorithm == "RSA"
-    case _           => false
-  }
+  // BouncyCastle's "RSA" KeyFactory also reads an id-RSASSA-PSS key, naming it RSASSA-PSS. RFC 4055 restricts that key
+  // to PSS, while an RSA key here serves RS256 and RSA-OAEP
+  private[crypto4s] def isAlgorithmOf(key: Key): Boolean = key.getAlgorithm == "RSA"
 
   private[crypto4s] def requireAlgorithmOf(key: Key): Either[InvalidKeySpecException, Unit] =
-    Either.cond(isAlgorithmOf(key), (), new InvalidKeySpecException("Expected an RSA key"))
+    Either.cond(isAlgorithmOf(key), (), new InvalidKeySpecException(s"Expected an RSA key but got ${key.getAlgorithm}"))
 }
 
 type P384 = P384.type
