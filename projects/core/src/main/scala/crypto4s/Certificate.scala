@@ -8,7 +8,7 @@ import java.security.cert.X509Certificate
 import java.time.Instant
 
 final case class Certificate[Alg] private[crypto4s] (asJava: X509Certificate) {
-  def publicKey: PublicKey[Alg]  = PublicKey.fromJava(asJava.getPublicKey)
+  def publicKey: PublicKey[Alg]  = JavaPublicKey(asJava.getPublicKey)
   def subject: DistinguishedName = DistinguishedName(asJava.getSubjectX500Principal)
   def issuer: DistinguishedName  = DistinguishedName(asJava.getIssuerX500Principal)
   def notBefore: Instant         = asJava.getNotBefore.toInstant
@@ -19,8 +19,8 @@ object Certificate {
   def RSA(der: Array[Byte]): Either[CertificateException, Certificate[algorithm.RSA]] =
     for {
       certificate <- x509(der)
-      key = certificate.getPublicKey.getAlgorithm
-      _ <- Either.cond(key == "RSA", (), new UnexpectedCertificateKey(expected = "RSA", actual = key))
+      key = certificate.getPublicKey
+      _ <- Either.cond(algorithm.RSA.isAlgorithmOf(key), (), new UnexpectedCertificateKey(expected = "RSA", actual = key.getAlgorithm))
     } yield Certificate(certificate)
 
   def P384(der: Array[Byte]): Either[CertificateException, Certificate[algorithm.P384]] =

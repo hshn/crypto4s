@@ -6,10 +6,16 @@ import java.math.BigInteger
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
+import java.security.PrivateKey as JPrivateKey
+import java.security.PublicKey as JPublicKey
 import java.security.Signature as JSignature
+import java.security.interfaces.ECPrivateKey
 import java.security.interfaces.ECPublicKey
+import java.security.interfaces.RSAPrivateKey
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.ECGenParameterSpec
+import java.security.spec.ECParameterSpec
+import java.security.spec.ECPoint
 import java.util.Base64
 import org.bouncycastle.crypto.digests.SHA256Digest
 import org.bouncycastle.crypto.encodings.OAEPEncoding
@@ -115,6 +121,107 @@ object KeyPairSpec extends ZIOSpecDefault {
             .is(_.left)
             .isInstanceOf[DeserializationException.InvalidKeyBytes]
         )
+      }
+    }
+
+    suiteAll("Java keys") {
+      test("accepts an RSA public key") {
+        val keyPair = KeyPair.RSA(keySize = 2048)
+
+        assertTrue(PublicKey.RSA(keyPair.publicKey.asJava) == Right(keyPair.publicKey))
+      }
+      test("accepts an RSA private key") {
+        val keyPair = KeyPair.RSA(keySize = 2048)
+
+        assertTrue(PrivateKey.RSA(keyPair.privateKey.asJava) == Right(keyPair.privateKey))
+      }
+      test("accepts a P-384 public key") {
+        val keyPair = KeyPair.P384()
+
+        assertTrue(PublicKey.P384(keyPair.publicKey.asJava) == Right(keyPair.publicKey))
+      }
+      test("accepts a P-384 private key") {
+        val keyPair = KeyPair.P384()
+
+        assertTrue(PrivateKey.P384(keyPair.privateKey.asJava) == Right(keyPair.privateKey))
+      }
+      test("RSA rejects an EC public key") {
+        assertTrue(PublicKey.RSA(KeyPair.P384().publicKey.asJava).isLeft)
+      }
+      test("RSA rejects an EC private key") {
+        assertTrue(PrivateKey.RSA(KeyPair.P384().privateKey.asJava).isLeft)
+      }
+      test("RSA rejects an RSASSA-PSS public key") {
+        assertTrue(PublicKey.RSA(KeyPairGenerator.getInstance("RSASSA-PSS").generateKeyPair().getPublic).isLeft)
+      }
+      test("RSA rejects an RSASSA-PSS private key") {
+        assertTrue(PrivateKey.RSA(KeyPairGenerator.getInstance("RSASSA-PSS").generateKeyPair().getPrivate).isLeft)
+      }
+      test("RSA rejects a null public key") {
+        assertTrue(PublicKey.RSA(null: JPublicKey).isLeft)
+      }
+      test("RSA rejects a null private key") {
+        assertTrue(PrivateKey.RSA(null: JPrivateKey).isLeft)
+      }
+      test("RSA rejects a public key that does not reveal its encoding") {
+        val rsa    = KeyPair.RSA(keySize = 2048).publicKey.asJava.asInstanceOf[RSAPublicKey]
+        val opaque = new RSAPublicKey {
+          override def getModulus: BigInteger        = rsa.getModulus
+          override def getPublicExponent: BigInteger = rsa.getPublicExponent
+          override def getAlgorithm: String          = rsa.getAlgorithm
+          override def getFormat: String             = null
+          override def getEncoded: Array[Byte]       = null
+        }
+
+        assertTrue(PublicKey.RSA(opaque).isLeft)
+      }
+      test("RSA rejects a private key that does not reveal its encoding") {
+        val rsa    = KeyPair.RSA(keySize = 2048).privateKey.asJava.asInstanceOf[RSAPrivateKey]
+        val opaque = new RSAPrivateKey {
+          override def getModulus: BigInteger         = rsa.getModulus
+          override def getPrivateExponent: BigInteger = rsa.getPrivateExponent
+          override def getAlgorithm: String           = rsa.getAlgorithm
+          override def getFormat: String              = null
+          override def getEncoded: Array[Byte]        = null
+        }
+
+        assertTrue(PrivateKey.RSA(opaque).isLeft)
+      }
+      test("P384 rejects a public key that does not reveal its encoding") {
+        val p384   = KeyPair.P384().publicKey.asJava.asInstanceOf[ECPublicKey]
+        val opaque = new ECPublicKey {
+          override def getW: ECPoint              = p384.getW
+          override def getParams: ECParameterSpec = p384.getParams
+          override def getAlgorithm: String       = p384.getAlgorithm
+          override def getFormat: String          = null
+          override def getEncoded: Array[Byte]    = null
+        }
+
+        assertTrue(PublicKey.P384(opaque).isLeft)
+      }
+      test("P384 rejects a private key that does not reveal its encoding") {
+        val p384   = KeyPair.P384().privateKey.asJava.asInstanceOf[ECPrivateKey]
+        val opaque = new ECPrivateKey {
+          override def getS: BigInteger           = p384.getS
+          override def getParams: ECParameterSpec = p384.getParams
+          override def getAlgorithm: String       = p384.getAlgorithm
+          override def getFormat: String          = null
+          override def getEncoded: Array[Byte]    = null
+        }
+
+        assertTrue(PrivateKey.P384(opaque).isLeft)
+      }
+      test("P384 rejects a public key on another curve") {
+        assertTrue(PublicKey.P384(p256KeyPair().getPublic).isLeft)
+      }
+      test("P384 rejects a private key on another curve") {
+        assertTrue(PrivateKey.P384(p256KeyPair().getPrivate).isLeft)
+      }
+      test("P384 rejects an RSA public key") {
+        assertTrue(PublicKey.P384(KeyPair.RSA(keySize = 2048).publicKey.asJava).isLeft)
+      }
+      test("P384 rejects an RSA private key") {
+        assertTrue(PrivateKey.P384(KeyPair.RSA(keySize = 2048).privateKey.asJava).isLeft)
       }
     }
 

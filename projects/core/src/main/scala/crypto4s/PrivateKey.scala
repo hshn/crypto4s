@@ -21,25 +21,32 @@ trait PrivateKey[Alg] { self =>
 
 object PrivateKey {
   def RSA(key: Array[Byte]): Either[InvalidKeySpecException, PrivateKey[algorithm.RSA]] = try {
-    val keySpec    = new PKCS8EncodedKeySpec(key)
-    val keyFactory = KeyFactory.getInstance("RSA")
-    val privateKey = keyFactory.generatePrivate(keySpec)
+    val privateKey = KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(key))
 
-    Right(fromJava(privateKey))
+    for {
+      _ <- algorithm.RSA.requireAlgorithmOf(privateKey)
+    } yield JavaPrivateKey(privateKey)
   } catch {
     case e: InvalidKeySpecException => Left(e)
   }
+
+  def RSA(key: JPrivateKey): Either[InvalidKeySpecException, PrivateKey[algorithm.RSA]] =
+    JavaKey.encoded(key).flatMap(RSA(_))
 
   def P384(key: Array[Byte]): Either[InvalidKeySpecException, PrivateKey[algorithm.P384]] = try {
     val privateKey = KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(key))
 
     for {
       _ <- algorithm.P384.requireCurveOf(privateKey)
-    } yield fromJava(privateKey)
+    } yield JavaPrivateKey(privateKey)
   } catch {
     case e: InvalidKeySpecException => Left(e)
   }
 
+  def P384(key: JPrivateKey): Either[InvalidKeySpecException, PrivateKey[algorithm.P384]] =
+    JavaKey.encoded(key).flatMap(P384(_))
+
+  @deprecated("Use PrivateKey.RSA or PrivateKey.P384, which check the key's algorithm", since = "0.9.0")
   def fromJava[Alg](key: JPrivateKey): PrivateKey[Alg] = JavaPrivateKey(
     delegate = key
   )

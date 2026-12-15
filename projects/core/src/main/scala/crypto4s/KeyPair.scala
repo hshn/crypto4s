@@ -32,22 +32,27 @@ object KeyPair {
     val keyGen = KeyPairGenerator.getInstance("RSA")
     keyGen.initialize(keySize)
 
-    val keyPair = keyGen.generateKeyPair()
-
-    fromJava(keyPair)
+    generated(keyGen.generateKeyPair())
   }
 
   def P384(): KeyPair[algorithm.P384] = {
     val keyGen = KeyPairGenerator.getInstance("EC")
     keyGen.initialize(new ECGenParameterSpec(algorithm.P384.curveName))
 
-    fromJava(keyGen.generateKeyPair())
+    generated(keyGen.generateKeyPair())
   }
 
+  // A generator initialized for Alg yields an Alg key, so there is nothing to check
+  private def generated[Alg](keyPair: JKeyPair): KeyPair[Alg] = KeyPair(
+    privateKey = JavaPrivateKey(keyPair.getPrivate),
+    publicKey = JavaPublicKey(keyPair.getPublic)
+  )
+
+  @deprecated(
+    "Build KeyPair(privateKey, publicKey) from PrivateKey.RSA and PublicKey.RSA, or their P384 counterparts, which check the key's algorithm",
+    since = "0.9.0"
+  )
   def fromJava[Alg](
     keyPair: JKeyPair
-  ): KeyPair[Alg] = KeyPair(
-    privateKey = PrivateKey.fromJava(keyPair.getPrivate),
-    publicKey = PublicKey.fromJava(keyPair.getPublic)
-  )
+  ): KeyPair[Alg] = generated(keyPair)
 }

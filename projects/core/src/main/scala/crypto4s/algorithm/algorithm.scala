@@ -11,7 +11,14 @@ import javax.crypto.spec.OAEPParameterSpec
 import javax.crypto.spec.PSource
 
 type RSA = RSA.type
-case object RSA
+case object RSA {
+  // BouncyCastle's "RSA" KeyFactory also reads an id-RSASSA-PSS key, naming it RSASSA-PSS. RFC 4055 restricts that key
+  // to PSS, while an RSA key here serves RS256 and RSA-OAEP
+  private[crypto4s] def isAlgorithmOf(key: Key): Boolean = key.getAlgorithm == "RSA"
+
+  private[crypto4s] def requireAlgorithmOf(key: Key): Either[InvalidKeySpecException, Unit] =
+    Either.cond(isAlgorithmOf(key), (), new InvalidKeySpecException(s"Expected an RSA key but got ${key.getAlgorithm}"))
+}
 
 type P384 = P384.type
 case object P384 {
@@ -25,11 +32,12 @@ case object P384 {
 
   private[crypto4s] def isCurveOf(key: Key): Boolean = key match {
     case key: ECKey =>
-      val params = key.getParams
-      params.getCurve == domain.getCurve &&
-      params.getGenerator == domain.getGenerator &&
-      params.getOrder == domain.getOrder &&
-      params.getCofactor == domain.getCofactor
+      Option(key.getParams).exists { params =>
+        params.getCurve == domain.getCurve &&
+        params.getGenerator == domain.getGenerator &&
+        params.getOrder == domain.getOrder &&
+        params.getCofactor == domain.getCofactor
+      }
     case _ => false
   }
 
